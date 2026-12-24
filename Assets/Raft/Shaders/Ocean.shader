@@ -105,7 +105,8 @@ Shader "Raft/Ocean"
                     0.50 * Ripple(xz.yx / 4.7 + t * float2(-0.017, 0.043)).yx +
                     0.38 * Ripple(xz / 1.55 + t * float2(0.083, -0.061)));
                 o.crest = input.positionWS.y;
-                o.shadow = MainLightRealtimeShadow(TransformWorldToShadowCoord(input.positionWS));
+                o.shadow = lerp(MainLightRealtimeShadow(TransformWorldToShadowCoord(input.positionWS)), 1.0,
+                                GetMainLightShadowFade(input.positionWS));
 
                 // Bend what is seen through the water, but never pick up things in front of it.
                 float2 screenUV = GetNormalizedScreenSpaceUV(input.positionCS);

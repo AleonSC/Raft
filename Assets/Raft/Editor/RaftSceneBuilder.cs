@@ -89,6 +89,7 @@ static class RaftSceneBuilder
             renderer.postProcessData = AssetDatabase.LoadAssetAtPath<PostProcessData>(
                 "Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset");
             AssetDatabase.CreateAsset(renderer, Settings + "Raft_Renderer.asset");
+            ResourceReloader.ReloadAllNullIn(renderer, UniversalRenderPipelineAsset.packagePath);
 
             pipeline = UniversalRenderPipelineAsset.Create(renderer);
             AssetDatabase.CreateAsset(pipeline, Settings + "Raft_URP.asset");

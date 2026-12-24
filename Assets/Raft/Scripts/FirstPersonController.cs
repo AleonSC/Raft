@@ -41,6 +41,11 @@ public class FirstPersonController : MonoBehaviour
     {
         body = GetComponent<CharacterController>();
 
+        // Done here rather than in Start: by then the raft has already moved onto the waves.
+        raftPosition = deckSpawn = raft.InverseTransformPoint(transform.position);
+        raftYaw = raft.eulerAngles.y;
+        yaw = transform.eulerAngles.y;
+
         move = new InputAction("Move", InputActionType.Value);
         move.AddCompositeBinding("2DVector")
             .With("Up", "<Keyboard>/w").With("Down", "<Keyboard>/s")
@@ -80,13 +85,7 @@ public class FirstPersonController : MonoBehaviour
         jump.Dispose();
     }
 
-    void Start()
-    {
-        raftPosition = deckSpawn = raft.InverseTransformPoint(transform.position);
-        raftYaw = raft.eulerAngles.y;
-        yaw = transform.eulerAngles.y;
-        LockCursor(true);
-    }
+    void Start() => LockCursor(true);
 
     void Update()
     {

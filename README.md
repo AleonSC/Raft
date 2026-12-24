@@ -8,7 +8,7 @@ A wooden raft floating in an endless ocean, with a simple first-person controlle
 
 ## Play
 
-1. Install **Unity 6000.7.0f1** (Unity 6.7 LTS) in Unity Hub.
+1. Install **Unity 6000.7.1f1** (Unity 6.7 LTS) in Unity Hub.
 2. **Add project from disk**, pick this folder and open it.
 3. The first open builds the scene by itself (`Assets/Scenes/Raft.unity`). Press **Play**.
 

@@ -3,7 +3,7 @@
 --- !u!129 &1
 PlayerSettings:
   m_ObjectHideFlags: 0
-  serializedVersion: 28
+  serializedVersion: 32
   companyName: DefaultCompany
   productName: Raft
   m_ActiveColorSpace: 1
