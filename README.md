@@ -1,7 +1,8 @@
 # Raft
 
 A wooden raft floating in an endless ocean, in first person. A slow current carries it to a derelict
-boat, where you find a map and a pair of oars. The map shows you an island; the oars take you there.
+boat, where you find a map and a pair of oars. The map shows you an island; the oars take you there, and
+a treasure chest lies where the map has its cross.
 
 ![Preview](Docs/preview.jpg)
 
@@ -12,14 +13,14 @@ boat, where you find a map and a pair of oars. The map shows you an island; the 
 1. Install **Unity 6000.7.1f1** (Unity 6.7 LTS) in Unity Hub.
 2. **Add project from disk**, pick this folder and open it.
 3. The first open builds the scene by itself (`Assets/Scenes/Raft.unity`). Press **Play**.
-   If you built the scene before the map and island were added, Unity offers to rebuild it.
+   If you built the scene before the treasure chest was added, Unity offers to rebuild it.
 
 | | Keyboard / mouse | Gamepad |
 |---|---|---|
 | Walk | WASD or arrows | Left stick |
 | Look | Mouse | Right stick |
 | Jump | Space | A / Cross |
-| Take the map or the oars, sit down to row, stand up | E | X / Square |
+| Take the map or the oars, sit down to row, stand up, open the chest | E | X / Square |
 | While rowing | W/S row, A/D turn | Left stick |
 | Free the mouse | Esc (click to grab it again) | |
 
@@ -28,7 +29,7 @@ The current holds the raft beside it until you take the oars. Fall overboard and
 
 The map lies on the boat's rear bench. Taking it holds your gaze for about 13 seconds: you read it, then
 look up as the haze clears off the island. Rowing there takes a few minutes. The raft grounds on the
-beach and you can walk ashore.
+beach and you can walk ashore. The chest is half buried in the sand right by the landing.
 
 ## Tweak
 
@@ -57,4 +58,5 @@ python Blender/build_raft.py
 python Blender/build_boat.py    # boat and oars
 python Blender/build_island.py  # island, plants
 python Blender/build_map.py     # map, drawn from the island's real coastline
+python Blender/build_chest.py   # treasure chest and the sand around it
 ```
