@@ -13,7 +13,7 @@ import sys
 
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector, noise
+from mathutils import Matrix, Vector, geometry, noise
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import island_shape as shape
@@ -384,9 +384,10 @@ def build_terrain():
     one = np.where(flat[..., None], np.stack([a, b, c], -1), np.stack([a, b, d], -1))
     two = np.where(flat[..., None], np.stack([a, c, d], -1), np.stack([b, c, d], -1))
     tris = np.concatenate([one[keep], two[keep]])
+    pu, pv, ph, tris = cut_shaft(u.ravel(), v.ravel(), h.ravel(), tris)
     used, tris = np.unique(tris, return_inverse=True)
     tris = tris.reshape(-1, 3)
-    pu, pv, ph = u.ravel()[used], v.ravel()[used], h.ravel()[used]
+    pu, pv, ph = pu[used], pv[used], ph[used]
     me = bpy.data.meshes.new("Island")
     me.from_pydata(np.stack([-pu, -pv, ph], 1).tolist(), [], tris.tolist())
     uv = np.stack([pu / (2 * shape.HALF_U) + 0.5, pv / (2 * shape.HALF_V) + 0.5], 1)
@@ -395,6 +396,33 @@ def build_terrain():
     ob = bpy.data.objects.new("Island", me)
     bpy.context.collection.objects.link(ob)
     return ob
+
+
+def cut_shaft(pu, pv, ph, tris):
+    """Opens the ground under the chest. The sand drifted against the chest hides the edge."""
+    (lu, lv), (turn, half_w, half_d) = shape.LANDING, shape.SHAFT
+    around = np.hypot(pu[tris].mean(1) - lu, pv[tris].mean(1) - lv) < 1.0       # the 2 x 2 cells it lies in
+    corners = np.unique(tris[around])
+    corners = corners[np.hypot(pu[corners] - lu, pv[corners] - lv) > 0.5]
+    corners = corners[np.argsort(np.arctan2(pv[corners] - lv, pu[corners] - lu))]
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    rim = [(lu + x * c + z * s, lv - x * s + z * c) for x, z in
+           ((-half_w, -half_d), (0, -half_d), (half_w, -half_d), (half_w, half_d), (0, half_d), (-half_w, half_d))]
+    n, k = len(corners), len(rim)
+    points = [Vector((pu[i], pv[i])) for i in corners] + [Vector(p) for p in rim]
+    edges = [(i, (i + 1) % n) for i in range(n)] + [(n + i, n + (i + 1) % k) for i in range(k)]
+    _, _, faces, *_ = geometry.delaunay_2d_cdt(points, edges, [], 1, 1e-5)
+    ids = np.concatenate([corners, len(pu) + np.arange(k)])
+    ring = []
+    for f in faces:
+        mid = sum((points[i] for i in f), Vector((0, 0))) / 3 - Vector((lu, lv))
+        x, z = mid.x * c - mid.y * s, mid.x * s + mid.y * c
+        if abs(x) < half_w and abs(z) < half_d:
+            continue                                                            # that is the hole itself
+        a, b, d = (points[i] for i in f)
+        ring.append(ids[list(f if (b - a).cross(d - a) > 0 else f[::-1])])
+    ru, rv = np.array(rim, np.float32).T
+    return (np.append(pu, ru), np.append(pv, rv), np.append(ph, shape.height(ru, rv)), np.concatenate([tris[~around], ring]))
 
 
 def paint_terrain(folder, size, palms):

@@ -1,43 +1,59 @@
 using System.Collections;
 using UnityEngine;
 
-/// <summary>The chest at the cross on the map. Opens once and stays open.</summary>
+/// <summary>
+/// The chest at the cross on the map. Opens once and stays open. There is no treasure in it, and no
+/// floor either: what is under it is up to <see cref="Chute"/>.
+/// </summary>
 public class TreasureChest : Interactable
 {
     [SerializeField] Transform lid;
     [Tooltip("The lid's solid shape. Off while it swings, so that it cannot knock the player over.")]
     [SerializeField] Collider lidShape;
-    [Tooltip("Sunlight thrown back by the gold. Comes up as the lid opens.")]
-    [SerializeField] Light glow;
+    [Tooltip("Hidden until the chest is opened.")]
+    [SerializeField] Chute chute;
     [SerializeField] float openAngle = 105f;
     [SerializeField] float openSeconds = 2.4f;
 
-    bool opened;
+    bool opening, opened;
 
-    public override string Hint => opened ? null : "[E]  Open the chest";
+    // Scenes from before there was a chute have nothing to look at.
+    public override string Hint =>
+        opening || chute == null ? null : opened ? "[E]  Look inside" : "[E]  Open the chest";
 
     public override void Use(PlayerInteraction player)
     {
-        if (opened) return;
-        opened = true;
-        StartCoroutine(Open());
+        if (opening || chute == null) return;
+        if (opened) chute.LookInside(player);
+        else StartCoroutine(Open(player));
     }
 
-    IEnumerator Open()
+    IEnumerator Open(PlayerInteraction player)
     {
+        opening = true;
+        player.Busy = this;
+        FirstPersonController body = player.Controller;
+        body.Directed = true;
+        float fromYaw = body.Yaw, fromPitch = body.Pitch;
+        chute.gameObject.SetActive(true);
         lidShape.enabled = false;
-        float shine = glow.intensity;
-        glow.enabled = true;
         Quaternion closed = lid.localRotation;
         for (float t = 0f; t < 1f; t += Time.deltaTime / openSeconds)
         {
             lid.localRotation = closed * Quaternion.Euler(Angle(t), 0f, 0f);
-            glow.intensity = shine * Mathf.SmoothStep(0f, 1f, t);
+
+            Vector3 gaze = lid.position - body.Eyes;
+            float turn = Mathf.SmoothStep(0f, 1f, 2.5f * t);
+            float yaw = Mathf.Atan2(gaze.x, gaze.z) * Mathf.Rad2Deg;
+            float pitch = -Mathf.Atan2(gaze.y, new Vector2(gaze.x, gaze.z).magnitude) * Mathf.Rad2Deg;
+            body.Direct(Mathf.LerpAngle(fromYaw, yaw, turn), Mathf.Lerp(fromPitch, pitch, turn));
             yield return null;
         }
         lid.localRotation = closed * Quaternion.Euler(openAngle, 0f, 0f);
-        glow.intensity = shine;
         lidShape.enabled = true;
+        opening = false;
+        opened = true;
+        chute.LookInside(player);
     }
 
     /// <summary>Sticks for a moment on rusty hinges, swings open and bounces once against them.</summary>

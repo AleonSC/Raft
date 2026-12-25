@@ -7,6 +7,7 @@ import numpy as np
 
 HALF_U, HALF_V = 108.0, 88.0            # half the size of the modelled sea floor
 LANDING = (10.0, -36.0)                 # the cross on the map, where the chest is
+SHAFT = (28.0, 0.465, 0.305)            # the hole under the chest: turned by, half its width, half its depth
 
 _perm = np.random.default_rng(7).permutation(256)
 _perm = np.concatenate([_perm, _perm, _perm]).astype(np.int32)

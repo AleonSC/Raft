@@ -43,9 +43,9 @@ public class FirstPersonController : MonoBehaviour
     Vector3 lean = Vector3.up;
     Vector3 walk;
     float fall;
-    bool sitting, facingBow;
-    Vector3 seat;
-    float standingEyeHeight;
+    bool held, facingBow;
+    Vector3 hold;               // where the feet are kept, in the platform's own space
+    float standingEyeHeight, eyeHeight;
 
     /// <summary>What the player is asking for with the movement keys.</summary>
     public Vector2 MoveInput => Directed ? Vector2.zero : Vector2.ClampMagnitude(move.ReadValue<Vector2>(), 1f);
@@ -56,6 +56,9 @@ public class FirstPersonController : MonoBehaviour
     /// <summary>Compass direction and downward tilt of the player's gaze, in degrees.</summary>
     public float Yaw => yaw;
     public float Pitch => pitch;
+
+    /// <summary>Where the eyes are when standing upright.</summary>
+    public Vector3 Eyes => transform.position + standingEyeHeight * Vector3.up;
 
     public void Direct(float toYaw, float toPitch)
     {
@@ -73,7 +76,7 @@ public class FirstPersonController : MonoBehaviour
         localPosition = deckSpawn = raft.InverseTransformPoint(transform.position);
         platformYaw = raft.eulerAngles.y;
         yaw = transform.eulerAngles.y;
-        standingEyeHeight = view.localPosition.y;
+        standingEyeHeight = eyeHeight = view.localPosition.y;
 
         move = new InputAction("Move", InputActionType.Value);
         move.AddCompositeBinding("2DVector")
@@ -119,27 +122,48 @@ public class FirstPersonController : MonoBehaviour
     /// <summary>Sit down at a spot on the raft, facing forward. Movement keys no longer walk.</summary>
     public void Sit(Vector3 spotOnRaft)
     {
-        StepOnto(raft);
-        seat = spotOnRaft;
-        sitting = facingBow = true;
+        KeepAt(raft, spotOnRaft, sittingEyeHeight);
+        facingBow = true;
+    }
+
+    /// <summary>
+    /// Keeps the eyes at a spot on something upright, whatever is in the way. Movement keys no longer walk.
+    /// </summary>
+    public void Hold(Transform on, Vector3 eyes)
+    {
+        KeepAt(on, eyes + standingEyeHeight * Vector3.down, standingEyeHeight);
+        facingBow = false;
+    }
+
+    void KeepAt(Transform on, Vector3 feet, float eyesAbove)
+    {
+        if (platform != on) StepOnto(on);
+        hold = feet;
+        eyeHeight = eyesAbove;
+        held = true;
         walk = Vector3.zero;
         fall = 0f;
     }
 
-    public void Stand() => sitting = false;
+    /// <summary>Back on the feet after <see cref="Sit"/> or <see cref="Hold"/>.</summary>
+    public void Stand()
+    {
+        held = false;
+        eyeHeight = standingEyeHeight;
+    }
 
     void Update()
     {
         UpdateCursor();
         RidePlatform();
         Look();
-        if (sitting) SlideToSeat();
+        if (held) SlideToHold();
         else Walk();
 
         float blend = 1f - Mathf.Exp(-9f * Time.deltaTime);
         lean = Vector3.Lerp(lean, platform != null ? platform.up : Vector3.up, blend);
         Vector3 eyes = view.localPosition;
-        eyes.y = Mathf.Lerp(eyes.y, sitting ? sittingEyeHeight : standingEyeHeight, blend);
+        eyes.y = Mathf.Lerp(eyes.y, eyeHeight, blend);
         view.localPosition = eyes;
         view.rotation = Rocking() * Quaternion.Euler(pitch, yaw, 0f);
     }
@@ -163,9 +187,9 @@ public class FirstPersonController : MonoBehaviour
         localPosition = next.InverseTransformPoint(transform.position);
     }
 
-    void SlideToSeat()
+    void SlideToHold()
     {
-        localPosition = Vector3.MoveTowards(localPosition, seat, 3f * Time.deltaTime);
+        localPosition = Vector3.MoveTowards(localPosition, hold, 3f * Time.deltaTime);
         if (!facingBow) return;
         yaw = Mathf.MoveTowardsAngle(yaw, platformYaw, 200f * Time.deltaTime);
         facingBow = Mathf.Abs(Mathf.DeltaAngle(yaw, platformYaw)) > 0.5f;

@@ -1,12 +1,12 @@
-"""Builds the treasure chest and the sand drifted against it, bakes textures and exports for Unity.
+"""Builds the chest and the sand drifted against it, bakes textures and exports for Unity.
 
     python Blender/build_chest.py [--res 2048] [--preview out.png]
 
-Writes Chest.fbx (with its treasure), ChestLid.fbx (same textures, origin at the hinge) and
+Writes Chest.fbx (which has no floor: build_chute.py makes what is below), ChestLid.fbx (same textures, origin at the hinge) and
 ChestSand.fbx, which is cut to fit the beach at the cross and wears the island's own textures.
 
 Everything here is laid out in Unity's axes, x = right, y = up, z = back, and turned into
-Blender's by U().  The origin is the middle of the chest's floor; its front faces -z.
+Blender's by U().  The origin is the middle of its bottom edge; its front faces -z.
 """
 import math
 import os
@@ -21,7 +21,7 @@ from mathutils import Matrix, Vector, noise
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import island_shape as shape
 import kit
-from kit import GEM, GOLD, IRON, OAK, M, sweep
+from kit import IRON, OAK, sweep
 
 random.seed(11)
 
@@ -84,17 +84,21 @@ def add_rivet(p, out, radius=0.0085):
           IRON, in_metres, [(0, 7, 1.0)], tone=0.0)
 
 
-def add_base():
+def add_walls(rows, bottom):
+    """The four sides, in rows of boards that overlap a little, so that no daylight gets in between."""
     x, z, h = WIDTH / 2, DEPTH / 2, HEIGHT / 3
-    for row in range(3):
-        y = (row + 0.5) * h
+    for row in range(rows):
+        y = bottom + (row + 0.5) * h
         for face in (-1, 1):
             mid = face * (z - WALL / 2)
-            add_plank(U(-x, y, mid), U(x, y, mid), way(0, 0, face), h, WALL)
+            add_plank(U(-x, y, mid), U(x, y, mid), way(0, 0, face), h + 0.004, WALL)
             mid = face * (x - WALL / 2)
-            add_plank(U(mid, y, -z + WALL), U(mid, y, z - WALL), way(face, 0, 0), h, WALL)
-    add_plank(U(-x + WALL, 0.012, 0), U(x - WALL, 0.012, 0), way(0, 1, 0), DEPTH - 2 * WALL, 0.022, 0.4)
+            add_plank(U(mid, y, -z + WALL), U(mid, y, z - WALL), way(face, 0, 0), h + 0.004, WALL)
 
+
+def add_base():
+    x, z = WIDTH / 2, DEPTH / 2
+    add_walls(3, 0.0)
     for face in (-1, 1):
         for along in (*STRAPS, -x + 0.023, x - 0.023):
             add_strap([U(along, y, face * z) for y in (0.0, HEIGHT / 2, HEIGHT - 0.002)], [way(0, 0, face)] * 3, way(1, 0, 0))
@@ -183,129 +187,6 @@ def add_lid():
         add_rivet(p, n)
 
 
-# --- Treasure -----------------------------------------------------------------
-
-INSIDE_X, INSIDE_Z = WIDTH / 2 - WALL, DEPTH / 2 - WALL
-
-
-def heap(x, z):
-    """Height of the gold: up to the rim in the middle of each side, higher in the middle."""
-    dome = max(0.0, 1 - (x / INSIDE_X) ** 2) ** 0.7 * max(0.0, 1 - (z / INSIDE_Z) ** 2) ** 0.7
-    return 0.285 + 0.135 * dome + 0.016 * noise.noise((x * 7, z * 7, 3)) + 0.012 * noise.noise((x * 17, z * 17, 8))
-
-
-def heap_normal(x, z):
-    e = 0.01
-    return way(heap(x - e, z) - heap(x + e, z), 2 * e, heap(x, z - e) - heap(x, z + e)).normalized()
-
-
-def add_coin(p, up, radius):
-    side = up.orthogonal().normalized()
-    side = (side * math.cos(turn := random.uniform(0, math.tau)) + up.cross(side) * math.sin(turn)).normalized()
-    fwd = up.cross(side)
-    n = 11
-    sweep([p, p + up * radius * 0.19], [(side, fwd)] * 2,
-          lambda i, s: (radius * math.cos(s / n * math.tau), radius * math.sin(s / n * math.tau)), GOLD,
-          lambda l, q, _: (q[0] / radius, q[1] / radius, 0.0), [(0, n, 1.0)], cap_weight=1.6, tone=random.uniform(0, 0.25))
-
-
-def add_treasure():
-    # What shows between the coins: a solid, darker heap.
-    nx, nz = 22, 14
-    rows = [[(INSIDE_X * (2 * i / nx - 1), INSIDE_Z * (2 * j / nz - 1)) for i in range(nx + 1)] for j in range(nz + 1)]
-    first = len(M.verts)
-    for lift in (True, False):
-        for row in rows:
-            for x, z in row:
-                M.verts.append(tuple(U(x, heap(x, z) - 0.004 if lift else 0.03, z)))
-    index = lambda i, j, low: first + low * (nx + 1) * (nz + 1) + j * (nx + 1) + i
-    info = (0.5, 1.0, GOLD)
-
-    def quad(keys, uv, weight):
-        M.face([index(*k) for k in keys], [(a * weight, b * weight) for a, b in uv], [(9.0, 9.0, 0.0)] * 4, info)
-
-    for j in range(nz):
-        for i in range(nx):
-            ring = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
-            for low, weight in ((0, 0.7), (1, 0.05)):
-                quad([(a, b, low) for a, b in ring], [rows[b][a] for a, b in ring], weight)
-    rim = [(i, 0) for i in range(nx)] + [(nx, j) for j in range(nz)]
-    rim += [(i, nz) for i in range(nx, 0, -1)] + [(0, j) for j in range(nz, 0, -1)]
-    for k, (a, b) in enumerate(zip(rim, rim[1:] + rim[:1])):
-        quad([(*a, 0), (*b, 0), (*b, 1), (*a, 1)], [(k * 0.04, 0.3), (k * 0.04 + 0.04, 0.3), (k * 0.04 + 0.04, 0), (k * 0.04, 0)], 0.1)
-
-    # Coins, as evenly spread as chance allows, lying every way on the slope of the heap.
-    spots, step = [], 0.0205
-    for _ in range(12000):
-        x, z = random.uniform(-1, 1) * (INSIDE_X - 0.016), random.uniform(-1, 1) * (INSIDE_Z - 0.016)
-        if all((x - a) ** 2 + (z - b) ** 2 > step * step for a, b in spots):
-            spots.append((x, z))
-    for x, z in spots:
-        up = heap_normal(x, z)
-        tip = Vector((random.gauss(0, 1), random.gauss(0, 1), 0)) * 0.24
-        add_coin(U(x, heap(x, z) + random.uniform(-0.004, 0.007), z), (up + tip).normalized(), random.choice((0.0175, 0.0185, 0.021)))
-    print("coins", len(spots))
-
-    add_goblet(U(-0.20, heap(-0.20, -0.02) - 0.022, -0.02), way(0.62, 0.50, -0.45).normalized())
-    for x, z, size, tone in ((0.10, -0.13, 0.024, 0.1), (0.21, -0.04, 0.021, 0.4), (-0.03, -0.17, 0.019, 0.6), (0.04, 0.03, 0.026, 0.6),
-                             (0.30, -0.15, 0.018, 0.1), (-0.32, -0.15, 0.020, 0.4), (0.27, 0.10, 0.023, 0.1), (-0.09, 0.12, 0.020, 0.4),
-                             (-0.14, -0.19, 0.015, 0.1), (0.17, -0.19, 0.016, 0.4)):
-        lean = Vector((random.uniform(-1, 1), random.uniform(-1, 1), 0)) * 0.45
-        add_gem(U(x, heap(x, z) + 0.004, z), (heap_normal(x, z) + lean).normalized(), size, tone)
-    for k in range(34):                                     # a string of pearls
-        a = k / 33
-        x, z = 0.36 - 0.30 * a, 0.02 + 0.075 * math.sin(a * 6.5) - 0.09 * a
-        add_pearl(U(x, heap(x, z) + 0.0085, z), 0.0062)
-
-
-def add_goblet(foot, up):
-    side = up.orthogonal().normalized()
-    fwd = up.cross(side)
-    # (height, radius): up the outside, over the lip and down into the cup
-    line = [(0.0, 0.030), (0.004, 0.031), (0.010, 0.012), (0.030, 0.0065), (0.042, 0.011), (0.050, 0.0065), (0.060, 0.012),
-            (0.072, 0.027), (0.095, 0.034), (0.128, 0.036), (0.130, 0.0345), (0.127, 0.033), (0.096, 0.031), (0.076, 0.022), (0.071, 0.002)]
-    n = 18
-    sweep([foot + up * h for h, _ in line], [(side, fwd)] * len(line),
-          lambda i, s: (line[i][1] * math.cos(s / n * math.tau), line[i][1] * math.sin(s / n * math.tau)), GOLD,
-          lambda l, p, turn: (0.60 if 0.092 < l < 0.150 else 1.5, 0.60 * math.sin(turn * math.tau * 9), 0.0), [(0, n, 1.3)], tone=0.0)
-
-
-gem_verts = set()
-
-
-def add_gem(p, up, size, tone):
-    side = up.orthogonal().normalized()
-    fwd = up.cross(side)
-    first, n = len(M.verts), 6
-    # Flat top, girdle, point. Every facet gets its own brightness, as light inside a cut stone would.
-    for height, radius, twist in ((0.42, 0.58, 0.0), (0.12, 1.0, 0.5), (-0.75, 0.02, 0.5)):
-        for s in range(n):
-            a = (s + twist) / n * math.tau
-            M.verts.append(tuple(p + (side * math.cos(a) + fwd * math.sin(a)) * radius * size + up * height * size))
-    gem_verts.update(range(first, len(M.verts)))
-    v = lambda ring, s: first + ring * n + s % n
-
-    def facet(idx, light):
-        a = random.uniform(0, 1)
-        uv = [(math.cos(a + k * math.tau / len(idx)) * size, math.sin(a + k * math.tau / len(idx)) * size) for k in range(len(idx))]
-        M.face(idx, uv, [(light, 0.0, 0.0)] * len(idx), (0.5, tone, GEM))
-
-    facet([v(0, s) for s in range(n)], 1.15)
-    for s in range(n):
-        facet([v(0, s), v(1, s), v(0, s + 1)], random.uniform(0.35, 1.7))
-        facet([v(1, s), v(1, s + 1), v(0, s + 1)], random.uniform(0.35, 1.7))
-        facet([v(1, s), v(2, s), v(2, s + 1), v(1, s + 1)], random.uniform(0.3, 1.0))
-
-
-def add_pearl(p, radius):
-    n, levels = 8, 5
-    ups = [math.sin(math.pi * (k / levels - 0.5) * 0.96) for k in range(levels + 1)]
-    sweep([p + Vector((0, 0, radius * h)) for h in ups], [(Vector((1, 0, 0)), Vector((0, 1, 0)))] * (levels + 1),
-          lambda i, s: (radius * math.sqrt(1 - ups[i] ** 2) * math.cos(s / n * math.tau),
-                        radius * math.sqrt(1 - ups[i] ** 2) * math.sin(s / n * math.tau)),
-          GEM, lambda l, q, _: (1.0, 0.0, 0.0), [(0, n, 0.8)], tone=0.9)
-
-
 # --- Sand ---------------------------------------------------------------------
 
 def beach(x, z):
@@ -380,17 +261,20 @@ if __name__ == "__main__":
     bpy.ops.wm.read_factory_settings(use_empty=True)
     folder = kit.art_folder("Chest")
     add_base()
-    add_treasure()
     at = LID_AT
     add_lid()
     chest = kit.make_object("Chest")
-    for edge in chest.data.edges:                           # cut stones have hard facets
-        if edge.vertices[0] in gem_verts and edge.vertices[1] in gem_verts:
-            edge.use_edge_sharp = True
     print(f"triangles = {len(chest.data.polygons)}", flush=True)
     if not args.geometry_only:
         args.res = min(args.res, 2048)
+        # It stands on a dark shaft: keep light from coming up from below while the shadows are baked.
+        bpy.ops.mesh.primitive_plane_add(size=1.2, location=BASE_AT - Vector((0, 0, 0.36)))
+        shaft = bpy.context.object
+        bpy.context.view_layer.objects.active = chest
+        shaft.select_set(False)
+        chest.select_set(True)
         kit.finish(chest, "Chest", args, with_metal=True)
+        bpy.data.objects.remove(shaft)
     lid = split_lid(chest)
     sand = build_sand()
     for ob in (chest, lid, sand):
@@ -403,5 +287,5 @@ if __name__ == "__main__":
     if args.preview:
         kit.render_previews(args.preview, (
             ("open", (-0.55, 1.35, 1.25), (0, 0, 0.30), 40),
-            ("gold", (0.18, 0.72, 0.98), (0.02, 0, 0.36), 42),
+            ("inside", (0.18, 0.72, 0.98), (0.02, 0, 0.30), 42),
             ("side", (-1.7, 0.9, 0.75), (0, 0, 0.32), 45)))

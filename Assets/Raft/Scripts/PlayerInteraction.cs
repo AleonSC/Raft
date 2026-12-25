@@ -67,15 +67,18 @@ public class PlayerInteraction : MonoBehaviour
 
     void OnGUI()
     {
-        if (target == null || string.IsNullOrEmpty(target.Hint)) return;
+        // Whatever took the player this very frame already has the say.
+        Interactable shown = Busy != null ? Busy : target;
+        string hint = shown != null ? shown.Hint : null;
+        if (string.IsNullOrEmpty(hint)) return;
 
         style ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
         style.fontSize = Mathf.Max(14, Screen.height / 36);
         var area = new Rect(0f, Screen.height * 0.78f, Screen.width, style.fontSize * 2f);
         var shadow = new Rect(area.x + 2f, area.y + 2f, area.width, area.height);
         style.normal.textColor = new Color(0f, 0f, 0f, 0.7f);
-        GUI.Label(shadow, target.Hint, style);
+        GUI.Label(shadow, hint, style);
         style.normal.textColor = Color.white;
-        GUI.Label(area, target.Hint, style);
+        GUI.Label(area, hint, style);
     }
 }

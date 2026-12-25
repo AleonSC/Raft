@@ -43,6 +43,8 @@ Shader "Raft/Ocean"
                 float _Refraction;
             CBUFFER_END
 
+            float4 _OceanHole;      // xy = where, z = how wide: no water in the shaft under the chest
+
             TEXTURE2D(_RippleMap);  SAMPLER(sampler_RippleMap);
             TEXTURE2D(_NoiseMap);   SAMPLER(sampler_NoiseMap);
 
@@ -90,6 +92,7 @@ Shader "Raft/Ocean"
             half4 Frag(Varyings input) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                clip(distance(input.positionWS.xz, _OceanHole.xy) - _OceanHole.z);
 
                 float2 xz = input.restXZ;
                 float t = _RaftTime.x;
