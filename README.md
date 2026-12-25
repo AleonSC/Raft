@@ -59,4 +59,5 @@ python Blender/build_boat.py    # boat and oars
 python Blender/build_island.py  # island, plants
 python Blender/build_map.py     # map, drawn from the island's real coastline
 python Blender/build_chest.py   # treasure chest and the sand around it
+python Blender/unity_meta.py    # after adding a texture or model: import settings for Unity
 ```
