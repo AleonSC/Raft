@@ -72,4 +72,5 @@ python Blender/build_island.py  # island, plants
 python Blender/build_map.py     # map, drawn from the island's real coastline
 python Blender/build_chest.py   # chest and the sand around it
 python Blender/build_chute.py   # shaft and ladder
+python Blender/unity_meta.py    # after adding a texture or model: import settings for Unity
 ```

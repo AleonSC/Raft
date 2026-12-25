@@ -446,7 +446,7 @@ static class RaftSceneBuilder
         asset = AssetDatabase.LoadAssetAtPath<T>(path);
         if (asset == null)
             throw new InvalidDataException(
-                $"Unity cannot read {path} as a {typeof(T).Name}. Replace the file, then choose Raft > Rebuild Scene.");
+                $"Unity cannot load {path} as a {typeof(T).Name}. Copy it and its .meta file in again, then choose Raft > Rebuild Scene.");
         return asset;
     }
 
