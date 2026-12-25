@@ -380,8 +380,17 @@ static class RaftSceneBuilder
     static T Load<T>(string path) where T : Object
     {
         var asset = AssetDatabase.LoadAssetAtPath<T>(path);
+        if (asset != null) return asset;
+        if (!File.Exists(path))
+            throw new FileNotFoundException(
+                $"{path} is missing. Copy the whole Assets/Raft folder in again, then choose Raft > Rebuild Scene.", path);
+
+        // Unity may have read the file while it was still being copied in. Have it read again.
+        AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+        asset = AssetDatabase.LoadAssetAtPath<T>(path);
         if (asset == null)
-            throw new FileNotFoundException($"Could not load {typeof(T).Name}", path);
+            throw new InvalidDataException(
+                $"Unity cannot read {path} as a {typeof(T).Name}. Replace the file, then choose Raft > Rebuild Scene.");
         return asset;
     }
 
