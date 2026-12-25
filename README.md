@@ -1,7 +1,7 @@
 # Raft
 
 A wooden raft floating in an endless ocean, in first person. A slow current carries it to a derelict
-boat; take the oars you find there and the raft is yours to steer.
+boat, where you find a map and a pair of oars. The map shows you an island; the oars take you there.
 
 ![Preview](Docs/preview.jpg)
 
@@ -12,19 +12,23 @@ boat; take the oars you find there and the raft is yours to steer.
 1. Install **Unity 6000.7.1f1** (Unity 6.7 LTS) in Unity Hub.
 2. **Add project from disk**, pick this folder and open it.
 3. The first open builds the scene by itself (`Assets/Scenes/Raft.unity`). Press **Play**.
-   If you built the scene before the boat was added, Unity offers to rebuild it.
+   If you built the scene before the map and island were added, Unity offers to rebuild it.
 
 | | Keyboard / mouse | Gamepad |
 |---|---|---|
 | Walk | WASD or arrows | Left stick |
 | Look | Mouse | Right stick |
 | Jump | Space | A / Cross |
-| Take the oars, sit down to row, stand up | E | X / Square |
+| Take the map or the oars, sit down to row, stand up | E | X / Square |
 | While rowing | W/S row, A/D turn | Left stick |
 | Free the mouse | Esc (click to grab it again) | |
 
 The boat starts as a speck on the horizon and takes about three and a half minutes to reach.
 The current holds the raft beside it until you take the oars. Fall overboard and you are put back on the raft.
+
+The map lies on the boat's rear bench. Taking it holds your gaze for about 13 seconds: you read it, then
+look up as the haze clears off the island. Rowing there takes a few minutes. The raft grounds on the
+beach and you can walk ashore.
 
 ## Tweak
 
@@ -34,6 +38,9 @@ The current holds the raft beside it until you take the oars. Fall overboard and
 | How the raft and boat ride the waves | `Floater` on `Raft` and `Derelict Boat` |
 | Drift speed, rowing power, turning | `Raft Motion` on `Raft` |
 | Where the boat waits | Move `Derelict Boat` |
+| Where the island is | Move `Island` (it is hidden until the map is read) |
+| Length of the map scene, zoom, haze | `Treasure Map` on `Derelict Boat > Hull > Map` |
+| How calm the sea is around the island | `Shelter` on `Ocean` |
 | Walk speed, mouse speed, camera rocking | `Player` object |
 | Water colour | `Assets/Raft/Materials/Ocean.mat` |
 
@@ -48,4 +55,6 @@ files are the finished models.
 pip install bpy==5.3.1 numpy pillow
 python Blender/build_raft.py
 python Blender/build_boat.py    # boat and oars
+python Blender/build_island.py  # island, plants
+python Blender/build_map.py     # map, drawn from the island's real coastline
 ```

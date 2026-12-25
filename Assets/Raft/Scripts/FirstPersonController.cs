@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// Simple first-person controller that is carried along by whatever it stands on.
 /// WASD / left stick to walk, mouse / right stick to look, Space / A to jump,
-/// Esc to free the mouse. Fall overboard and you are put back on the raft.
+/// Esc to free the mouse. Get out of your depth and you are put back on the raft.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public class FirstPersonController : MonoBehaviour
@@ -34,7 +34,8 @@ public class FirstPersonController : MonoBehaviour
 
     CharacterController body;
     InputAction move, look, lookStick, jump;
-    Transform platform;         // what the player stands on: the raft or the boat
+    Transform platform;         // what carries the player: the raft, the boat, or nothing when ashore
+    bool landed;
     Transform landedOn;
     Vector3 localPosition;      // where, in the platform's own space
     Vector3 deckSpawn;
@@ -47,7 +48,20 @@ public class FirstPersonController : MonoBehaviour
     float standingEyeHeight;
 
     /// <summary>What the player is asking for with the movement keys.</summary>
-    public Vector2 MoveInput => Vector2.ClampMagnitude(move.ReadValue<Vector2>(), 1f);
+    public Vector2 MoveInput => Directed ? Vector2.zero : Vector2.ClampMagnitude(move.ReadValue<Vector2>(), 1f);
+
+    /// <summary>While set, the player cannot walk or look around; <see cref="Direct"/> turns the head.</summary>
+    public bool Directed { get; set; }
+
+    /// <summary>Compass direction and downward tilt of the player's gaze, in degrees.</summary>
+    public float Yaw => yaw;
+    public float Pitch => pitch;
+
+    public void Direct(float toYaw, float toPitch)
+    {
+        yaw = toYaw;
+        pitch = toPitch;
+    }
 
     void Awake()
     {
@@ -123,7 +137,7 @@ public class FirstPersonController : MonoBehaviour
         else Walk();
 
         float blend = 1f - Mathf.Exp(-9f * Time.deltaTime);
-        lean = Vector3.Lerp(lean, platform.up, blend);
+        lean = Vector3.Lerp(lean, platform != null ? platform.up : Vector3.up, blend);
         Vector3 eyes = view.localPosition;
         eyes.y = Mathf.Lerp(eyes.y, sitting ? sittingEyeHeight : standingEyeHeight, blend);
         view.localPosition = eyes;
@@ -132,6 +146,8 @@ public class FirstPersonController : MonoBehaviour
 
     void RidePlatform()
     {
+        if (platform == null) return;
+
         // The platform has already moved this frame; stay on the same plank.
         transform.position = platform.TransformPoint(localPosition);
         yaw += Mathf.DeltaAngle(platformYaw, platform.eulerAngles.y);
@@ -142,6 +158,7 @@ public class FirstPersonController : MonoBehaviour
     void StepOnto(Transform next)
     {
         platform = next;
+        if (next == null) return;
         platformYaw = next.eulerAngles.y;
         localPosition = next.InverseTransformPoint(transform.position);
     }
@@ -156,6 +173,11 @@ public class FirstPersonController : MonoBehaviour
 
     void Look()
     {
+        if (Directed)
+        {
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            return;
+        }
         if (Cursor.lockState == CursorLockMode.Locked)
         {
             Vector2 mouse = look.ReadValue<Vector2>() * mouseSensitivity;
@@ -175,13 +197,14 @@ public class FirstPersonController : MonoBehaviour
         walk = Vector3.MoveTowards(walk, wanted, acceleration * Time.deltaTime);
 
         if (body.isGrounded)
-            fall = jump.WasPressedThisFrame() ? Mathf.Sqrt(2f * gravity * jumpHeight) : -1.5f;
+            fall = jump.WasPressedThisFrame() && !Directed ? Mathf.Sqrt(2f * gravity * jumpHeight) : -1.5f;
         else
             fall -= gravity * Time.deltaTime;
 
+        landed = false;
         landedOn = null;
         body.Move((walk + Vector3.up * fall) * Time.deltaTime);
-        StepOnto(landedOn != null ? landedOn : platform);
+        StepOnto(landed ? landedOn : platform);     // in the air, keep moving with the last one
 
         Vector3 feet = transform.position;
         if (feet.y < ocean.Height(feet.x, feet.z) - overboardDepth)
@@ -198,8 +221,10 @@ public class FirstPersonController : MonoBehaviour
     // Called by body.Move for everything it touches.
     void OnControllerColliderHit(ControllerColliderHit hit)
     {
-        if (hit.normal.y > 0.6f && hit.rigidbody != null)
-            landedOn = hit.rigidbody.transform;
+        if (hit.normal.y < 0.6f) return;
+        landed = true;
+        if (hit.rigidbody != null)
+            landedOn = hit.rigidbody.transform;     // solid ground has no rigidbody
     }
 
     Quaternion Rocking() =>

@@ -1,4 +1,4 @@
-"""Shared modelling, material and baking code for the raft and the derelict boat.
+"""Shared modelling, material and baking code for the raft, the derelict boat and the island.
 
 Everything is built from swept shapes that carry a "grain" coordinate, textured with one
 procedural material, then baked down to three textures that Unity's URP Lit shader reads.
@@ -15,7 +15,7 @@ import numpy as np
 from mathutils import Vector, noise
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PLANK, LOG, ROPE, NAIL, PAINT, CLOTH = 0.0, 1.0, 2.0, 3.0, 4.0, 5.0
+PLANK, LOG, ROPE, NAIL, PAINT, CLOTH, LEAF, BARK, STONE = (float(k) for k in range(9))
 
 
 def parse_args():
@@ -253,6 +253,9 @@ def make_material(ob):
     is_nail = m("COMPARE", kind, NAIL, 0.1)
     is_paint = m("COMPARE", kind, PAINT, 0.1)
     is_cloth = m("COMPARE", kind, CLOTH, 0.1)
+    is_leaf = m("COMPARE", kind, LEAF, 0.1)
+    is_bark = m("COMPARE", kind, BARK, 0.1)
+    is_stone = m("COMPARE", kind, STONE, 0.1)
     x = m("ADD", g[0], m("MULTIPLY", tint, 61.0))
     y, z = g[1], g[2]
 
@@ -320,6 +323,35 @@ def make_material(ob):
     cloth = N.mix(m("MULTIPLY", seam, 0.5), cloth, (0.10, 0.08, 0.055, 1))
     cloth_h = m("ADD", m("MULTIPLY", weave, 0.10), m("ADD", m("MULTIPLY", folds, 3.0), m("MULTIPLY", seam, 0.5)))
 
+    # --- leaves: x runs from stem (0) to tip (1), y across (-1 to 1); tone goes from green to dead ---
+    vein = N.smooth(m("ABSOLUTE", g[1]), 0.02, 0.16, 1.0, 0.0)
+    ribs = m("PINGPONG", m("MULTIPLY", g[1], 9.0), 1.0)
+    patch = N.noise(N.vec(m("MULTIPLY", x, 3.0), m("MULTIPLY", g[1], 1.5), tint), 3)
+    green = N.mix(m("ADD", m("MULTIPLY", g[0], 0.55), m("MULTIPLY", patch, 0.45)),
+                  (0.060, 0.135, 0.026, 1), (0.215, 0.290, 0.062, 1))
+    green = N.mix(m("MULTIPLY", N.smooth(m("ADD", g[0], m("MULTIPLY", patch, 0.3)), 0.85, 1.25), 0.7), green, (0.36, 0.27, 0.10, 1))
+    leaf = N.mix(tone, green, N.mix(patch, (0.150, 0.085, 0.036, 1), (0.420, 0.290, 0.140, 1)))
+    leaf = N.mix(m("MULTIPLY", vein, 0.45), leaf, (0.36, 0.38, 0.13, 1))
+    leaf_h = m("ADD", m("MULTIPLY", ribs, 0.25), m("MULTIPLY", vein, 0.5))
+
+    # --- palm bark: x is metres up the trunk, y/z the cross-section ---
+    bark_n = N.noise(N.vec(m("MULTIPLY", g[0], 5.0), m("MULTIPLY", g[1], 26), m("MULTIPLY", g[2], 26)), 4)
+    scar = m("PINGPONG", m("ADD", m("MULTIPLY", g[0], 8.5), m("MULTIPLY", warp, 0.8)), 1.0)
+    bark = N.mix(N.smooth(bark_n, 0.32, 0.70), (0.120, 0.092, 0.066, 1), (0.330, 0.285, 0.225, 1))
+    bark = N.mix(m("MULTIPLY", N.smooth(scar, 0.0, 0.22, 1.0, 0.0), 0.75), bark, (0.060, 0.044, 0.030, 1))
+    bark_h = m("ADD", m("MULTIPLY", N.smooth(scar, 0.0, 0.30), 2.6), m("MULTIPLY", bark_n, 1.8))
+
+    # --- stone: grain is simply the position in metres ---
+    stone_p = N.vec(g[0], g[1], g[2])
+    stone_a = N.noise(stone_p, 6, 0.62)
+    stone_b = N.noise(N.vec(m("MULTIPLY", g[0], 7), m("MULTIPLY", g[1], 7), m("MULTIPLY", g[2], 11)), 5, 0.65)
+    split_n = N.noise(N.vec(m("MULTIPLY", g[0], 1.3), m("MULTIPLY", g[1], 1.3), m("MULTIPLY", g[2], 2.6)), 4)
+    split_l = N.smooth(m("ABSOLUTE", m("SUBTRACT", split_n, 0.5)), 0.002, 0.020, 1.0, 0.0)
+    stone = N.mix(N.smooth(stone_a, 0.32, 0.68), (0.120, 0.108, 0.094, 1), (0.330, 0.300, 0.255, 1))
+    stone = N.mix(m("MULTIPLY", N.smooth(stone_b, 0.52, 0.72), 0.5), stone, (0.42, 0.40, 0.34, 1))
+    stone = N.mix(m("MULTIPLY", split_l, 0.8), stone, (0.045, 0.038, 0.032, 1))
+    stone_h = m("ADD", m("ADD", m("MULTIPLY", stone_a, 9.0), m("MULTIPLY", stone_b, 5.0)), m("MULTIPLY", split_l, -5.0))
+
     # --- wet, algae-stained band around the waterline (logs only) ---
     wobble = N.noise(pos, 3)
     level = m("ADD", height_z, m("MULTIPLY", m("SUBTRACT", wobble, 0.5), 0.16))
@@ -331,11 +363,15 @@ def make_material(ob):
     color = N.mix(is_nail, color, nail)
     color = N.mix(is_paint, color, painted)
     color = N.mix(is_cloth, color, cloth)
+    color = N.mix(is_leaf, color, leaf)
+    color = N.mix(is_bark, color, bark)
+    color = N.mix(is_stone, color, stone)
     color = N.mix(algae, color, (0.040, 0.058, 0.022, 1))
     color = N.mix(m("MULTIPLY", wet, 0.55), color, (0.018, 0.014, 0.010, 1))
     rough = m("ADD", 0.72, m("MULTIPLY", fibre, 0.22))
     rough = m("SUBTRACT", rough, m("MULTIPLY", is_nail, 0.25))
     rough = m("SUBTRACT", rough, m("MULTIPLY", wet, 0.45))
+    rough = m("SUBTRACT", rough, m("MULTIPLY", is_leaf, 0.22))
     # Barnacles crowd the painted planks below the waterline.
     shell_v = N.add("ShaderNodeTexVoronoi")
     N.put(shell_v.inputs["Vector"], pos)
@@ -347,8 +383,11 @@ def make_material(ob):
     rough = m("ADD", rough, m("MULTIPLY", shell, 0.3))
 
     bare = m("SUBTRACT", 1.0, m("MAXIMUM", m("MAXIMUM", is_rope, is_nail), m("MAXIMUM", is_paint, is_cloth)))
+    bare = m("SUBTRACT", bare, m("ADD", is_leaf, m("ADD", is_bark, is_stone)))
     height = m("ADD", m("MULTIPLY", wood_h, bare), m("MULTIPLY", rope_h, is_rope))
     height = m("ADD", height, m("ADD", m("MULTIPLY", paint_h, is_paint), m("MULTIPLY", cloth_h, is_cloth)))
+    height = m("ADD", height, m("ADD", m("MULTIPLY", leaf_h, is_leaf),
+                                m("ADD", m("MULTIPLY", bark_h, is_bark), m("MULTIPLY", stone_h, is_stone))))
     height = m("ADD", height, m("MULTIPLY", shell, 1.6))
 
     bump = N.add("ShaderNodeBump")

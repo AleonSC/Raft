@@ -3,12 +3,15 @@ using UnityEngine;
 /// <summary>
 /// Moves the raft across the sea. A slow current carries it to the derelict boat and holds it
 /// alongside; once the oars are aboard the current lets go and only rowing moves it.
+/// It cannot be rowed through the boat, and runs aground on the island's beach.
 /// </summary>
 [DefaultExecutionOrder(-60)]
 [RequireComponent(typeof(Floater))]
 public class RaftMotion : MonoBehaviour
 {
     [SerializeField] Floater boat;
+    [Tooltip("The ground of the island.")]
+    [SerializeField] Collider shore;
 
     [Header("Current")]
     [Tooltip("Metres per second. The boat starts about 150 m away.")]
@@ -26,6 +29,7 @@ public class RaftMotion : MonoBehaviour
     [SerializeField] float turnDrag = 0.75f;
 
     static readonly Vector2 RaftHalf = new Vector2(2.1f, 2.95f);
+    const float Draft = 0.35f;          // needs this much water under it, in metres
     const float BoatHalfWidth = 1.1f;
 
     // The boat seen from above, stern to bow: x = half its width, y = distance along it.
@@ -63,6 +67,7 @@ public class RaftMotion : MonoBehaviour
         raft.Place += velocity * Time.deltaTime;
         raft.Course += turnSpeed * Time.deltaTime;
         StayClearOfBoat();
+        StayAfloat();
     }
 
     void Drift(float dt)
@@ -130,10 +135,43 @@ public class RaftMotion : MonoBehaviour
             if (!Overlap(new Vector3(edge.z, 0f, -edge.x).normalized, ref depth, ref push)) return;
         }
 
-        push = heading * push;
-        raft.Place += push * depth;
-        float into = Vector3.Dot(velocity, push);
-        if (into < 0f) velocity -= push * into;
+        PushOut(heading * push, depth);
+    }
+
+    void PushOut(Vector3 direction, float distance)
+    {
+        raft.Place += direction * distance;
+        float into = Vector3.Dot(velocity, direction);
+        if (into < 0f) velocity -= direction * into;
+    }
+
+    /// <summary>Feels for the sea floor around the raft's edge and backs off where it is too shallow.</summary>
+    void StayAfloat()
+    {
+        if (shore == null || !shore.gameObject.activeInHierarchy) return;
+        Bounds land = shore.bounds;
+        if (raft.Place.x < land.min.x || raft.Place.x > land.max.x ||
+            raft.Place.z < land.min.z || raft.Place.z > land.max.z) return;
+
+        Quaternion heading = Quaternion.Euler(0f, raft.Course, 0f);
+        float worst = 0f;
+        Vector3 back = Vector3.zero;
+        for (int x = -1; x <= 1; x++)
+        {
+            for (int z = -1; z <= 1; z++)
+            {
+                Vector3 edge = raft.Place + heading * new Vector3(x * RaftHalf.x, 0f, z * RaftHalf.y);
+                if (!shore.Raycast(new Ray(edge + Vector3.up * 100f, Vector3.down), out RaycastHit floor, 200f)) continue;
+                float tooHigh = floor.point.y + Draft;
+                if (tooHigh <= worst) continue;
+                worst = tooHigh;
+                back = new Vector3(floor.normal.x, 0f, floor.normal.z);     // downhill, towards deeper water
+            }
+        }
+        if (worst <= 0f) return;
+        if (back.sqrMagnitude < 0.0001f) back = raft.Place - land.center;
+        back.y = 0f;
+        PushOut(back.normalized, Mathf.Min(worst * 4f, 0.5f));
     }
 
     bool Overlap(Vector3 axis, ref float depth, ref Vector3 push)

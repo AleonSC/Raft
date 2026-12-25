@@ -8,6 +8,7 @@
 
 float4 _OceanWaves[OCEAN_WAVE_COUNT];   // xy = direction, z = wavenumber, w = amplitude
 float4 _OceanPhases[OCEAN_WAVE_COUNT];  // x = phase (radians)
+float4 _OceanShelter;                   // xy = middle of the island, z = calm out to here, w = open sea from here
 float4 _RaftSkyZenith;
 float4 _RaftSkyHorizon;
 float4 _RaftSunDirection;               // towards the sun
@@ -46,6 +47,13 @@ float3 SunDisc(float3 dir)
 
 // ---------------------------------------------------------------- waves
 
+// Waves die down in the shallows around the island. Same maths as OceanSurface.Shelter.
+float OceanShelter(float2 xz)
+{
+    float t = saturate((distance(xz, _OceanShelter.xy) - _OceanShelter.z) / max(_OceanShelter.w - _OceanShelter.z, 1.0));
+    return lerp(0.15, 1.0, t * t * (3.0 - 2.0 * t));
+}
+
 // Sum of Gerstner waves. The same sum is evaluated in OceanSurface.Displacement so
 // that the raft sits exactly on the water that is drawn.
 float3 OceanDisplacement(float2 xz)
@@ -58,7 +66,7 @@ float3 OceanDisplacement(float2 xz)
         offset.xz += w.xy * (w.w * cos(theta));
         offset.y += w.w * sin(theta);
     }
-    return offset;
+    return offset * OceanShelter(xz);
 }
 
 // Returns the surface slope (xz), the horizontal squeeze of the crests (z) and the slope
@@ -68,11 +76,12 @@ float4 OceanSlope(float2 xz, float footprint)
     float2 slope = 0.0;
     float squeeze = 0.0;
     float lost = 0.0;
+    float shelter = OceanShelter(xz);
     for (int i = 0; i < OCEAN_WAVE_COUNT; i++)
     {
         float4 w = _OceanWaves[i];
         float theta = dot(w.xy, xz) * w.z - _OceanPhases[i].x;
-        float steep = w.z * w.w;
+        float steep = w.z * w.w * shelter;
         float fade = 1.0 - smoothstep(0.03, 0.12, footprint * w.z / 6.2832);
         slope += w.xy * (steep * cos(theta) * fade);
         squeeze += steep * sin(theta) * fade;
@@ -155,9 +164,9 @@ float3 ShadeOcean(OceanInput i)
     color += _RaftSunColor.rgb * min(glint * fh / (4.0 * nv), 24.0) * saturate(sunDir.y * 4.0) * i.shadow;
 
     // Foam: flecks on the steep crests and a lacy edge where the water meets the logs.
-    float edge = saturate(1.0 - i.thickness / 0.32);
+    float edge = saturate(1.0 - i.thickness / 0.14);
     float crestFoam = smoothstep(0.085, 0.20, i.waveSlope.z) * 0.62 * (1.0 - smoothstep(0.15, 1.2, i.footprint));
-    float amount = saturate(max(edge * 0.95, crestFoam));
+    float amount = saturate(max(edge * 0.62, crestFoam));
     float foam = smoothstep(1.0 - amount, 1.25 - amount * 0.6, i.foamNoise + 0.12) * saturate(amount * 3.0);
     float3 foamLit = i.foamColor * (_RaftSkyZenith.rgb * 0.55 + _RaftSkyHorizon.rgb * 0.35
                                   + _RaftSunColor.rgb * 0.30 * i.shadow);

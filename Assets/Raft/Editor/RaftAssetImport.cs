@@ -6,7 +6,7 @@ class RaftAssetImport : AssetPostprocessor
 {
     const string ArtFolder = "Assets/Raft/Art/";
 
-    public override uint GetVersion() => 2;
+    public override uint GetVersion() => 3;
 
     void OnPreprocessModel()
     {
@@ -17,8 +17,9 @@ class RaftAssetImport : AssetPostprocessor
         model.importAnimation = false;
         model.importCameras = false;
         model.importLights = false;
-        bool shapeOnly = Path.GetFileNameWithoutExtension(assetPath).EndsWith("Collider");
-        model.isReadable = shapeOnly;
+        string name = Path.GetFileNameWithoutExtension(assetPath);
+        bool shapeOnly = name.EndsWith("Collider");
+        model.isReadable = shapeOnly || name == "Island";       // used for collisions
         model.importTangents = shapeOnly ? ModelImporterTangents.None : ModelImporterTangents.CalculateMikk;
     }
 

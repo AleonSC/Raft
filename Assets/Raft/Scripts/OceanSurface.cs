@@ -26,6 +26,7 @@ public class OceanSurface : MonoBehaviour
     const int Segments = 256;
     const float InnerStep = 0.25f;
     const float Radius = 6000f;
+    const float CalmWaves = 0.15f;      // must match OceanShelter in OceanCore.hlsl
     const double Gravity = 9.81;
 
     [Header("Waves")]
@@ -38,6 +39,10 @@ public class OceanSurface : MonoBehaviour
         new Wave { heading = -61f, length = 9.3f, amplitude = 0.032f },
     };
     [SerializeField, Range(0f, 2f)] float waveHeight = 1f;
+    [Tooltip("Waves die down around this island. Leave empty for open sea everywhere.")]
+    [SerializeField] Transform island;
+    [Tooltip("Distance from the middle of the island: calm out to X, open sea from Y.")]
+    [SerializeField] Vector2 shelter = new Vector2(80f, 190f);
 
     [Header("Sky")]
     [SerializeField] Light sun;
@@ -50,6 +55,7 @@ public class OceanSurface : MonoBehaviour
 
     static readonly int WavesId = Shader.PropertyToID("_OceanWaves");
     static readonly int PhasesId = Shader.PropertyToID("_OceanPhases");
+    static readonly int ShelterId = Shader.PropertyToID("_OceanShelter");
     static readonly int ZenithId = Shader.PropertyToID("_RaftSkyZenith");
     static readonly int HorizonId = Shader.PropertyToID("_RaftSkyHorizon");
     static readonly int SunDirectionId = Shader.PropertyToID("_RaftSunDirection");
@@ -58,6 +64,7 @@ public class OceanSurface : MonoBehaviour
 
     readonly Vector4[] shaderWaves = new Vector4[WaveCount];
     readonly Vector4[] shaderPhases = new Vector4[WaveCount];
+    Vector4 shaderShelter;
     Mesh mesh;
 
     void OnEnable()
@@ -98,7 +105,15 @@ public class OceanSurface : MonoBehaviour
             offset.y += w.w * Mathf.Sin(theta);
             offset.z += w.y * push;
         }
-        return offset;
+        return offset * Shelter(x, z);
+    }
+
+    float Shelter(float x, float z)
+    {
+        float dx = x - shaderShelter.x, dz = z - shaderShelter.y;
+        float beyond = Mathf.Sqrt(dx * dx + dz * dz) - shaderShelter.z;
+        float t = Mathf.Clamp01(beyond / Mathf.Max(shaderShelter.w - shaderShelter.z, 1f));
+        return Mathf.Lerp(CalmWaves, 1f, t * t * (3f - 2f * t));
     }
 
     /// <summary>Height of the water surface at a world position.</summary>
@@ -114,9 +129,13 @@ public class OceanSurface : MonoBehaviour
     void Refresh()
     {
         UpdateWaves(Application.isPlaying ? Time.timeAsDouble : 0.0);
+        shaderShelter = island != null
+            ? new Vector4(island.position.x, island.position.z, shelter.x, shelter.y)
+            : new Vector4(0f, 0f, -2f, -1f);    // open sea everywhere
 
         Shader.SetGlobalVectorArray(WavesId, shaderWaves);
         Shader.SetGlobalVectorArray(PhasesId, shaderPhases);
+        Shader.SetGlobalVector(ShelterId, shaderShelter);
         Shader.SetGlobalVector(TimeId, new Vector4(Application.isPlaying ? Time.time : 0f, 0f, 0f, 0f));
         Shader.SetGlobalVector(ZenithId, skyZenith);
         Shader.SetGlobalVector(HorizonId, skyHorizon);

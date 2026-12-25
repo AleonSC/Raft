@@ -42,8 +42,15 @@ public class PlayerInteraction : MonoBehaviour
 
     Interactable Look()
     {
-        int count = Physics.SphereCastNonAlloc(view.position, aimRadius, view.forward, hits, reach,
-                                               Physics.AllLayers, QueryTriggerInteraction.Collide);
+        // Exactly what is in the middle of the view first, then whatever is close to it.
+        const QueryTriggerInteraction Triggers = QueryTriggerInteraction.Collide;
+        Interactable exact = Nearest(Physics.RaycastNonAlloc(view.position, view.forward, hits, reach, Physics.AllLayers, Triggers));
+        if (exact != null) return exact;
+        return Nearest(Physics.SphereCastNonAlloc(view.position, aimRadius, view.forward, hits, reach, Physics.AllLayers, Triggers));
+    }
+
+    Interactable Nearest(int count)
+    {
         Interactable best = null;
         float nearest = float.MaxValue;
         for (int i = 0; i < count; i++)

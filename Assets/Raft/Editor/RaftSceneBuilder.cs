@@ -10,7 +10,7 @@ using Object = UnityEngine.Object;
 /// <summary>
 /// Creates the render pipeline settings, materials and scene. Runs by itself the first time the
 /// project is opened (when the scene does not exist yet) and offers to when the scene is from
-/// before the derelict boat was added; after that only from the Raft menu.
+/// before the newest part of the game was added; after that only from the Raft menu.
 /// </summary>
 [InitializeOnLoad]
 static class RaftSceneBuilder
@@ -23,7 +23,9 @@ static class RaftSceneBuilder
 
     const string BoatModel = Art + "Boat/Boat.fbx";
     const string OarModel = Art + "Boat/Oar.fbx";
-    const string KeepSceneKey = "Raft.KeepSceneWithoutBoat";
+    const string MapModel = Art + "Map/Map.fbx";
+    const string NewestModel = MapModel;                        // a scene without it is out of date
+    const string KeepSceneKey = "Raft.KeepSceneWithoutMap";
 
     // Top of the planks, measured from the waterline. Printed by Blender/build_raft.py.
     const float DeckHeight = 0.36f;
@@ -39,14 +41,14 @@ static class RaftSceneBuilder
         if (!File.Exists(ScenePath))
             Build();
         else if (!Application.isBatchMode && EditorUserSettings.GetConfigValue(KeepSceneKey) != "yes" &&
-                 Array.IndexOf(AssetDatabase.GetDependencies(ScenePath), BoatModel) < 0)
+                 Array.IndexOf(AssetDatabase.GetDependencies(ScenePath), NewestModel) < 0)
             OfferUpdate();
     }
 
     static void OfferUpdate()
     {
         if (EditorUtility.DisplayDialog("Raft: new content",
-                "Your scene was made before the derelict boat and the oars were added.\n\n" +
+                "Your scene was made before the treasure map and the island were added.\n\n" +
                 "Rebuild it now? This replaces " + ScenePath + ", including any changes you made to it.",
                 "Rebuild", "Keep my scene"))
             Build();
@@ -71,8 +73,8 @@ static class RaftSceneBuilder
 
         ConfigurePipeline();
 
-        Material wood = CreateWoodMaterial("Raft");
-        Material wreck = CreateWoodMaterial("Boat");
+        Material wood = CreateBakedMaterial("Raft", "Raft");
+        Material wreck = CreateBakedMaterial("Boat", "Boat");
         var noise = Load<Texture2D>(Art + "Water/WaterNoise.png");
         Material water = CreateMaterial("Ocean", Load<Shader>(Shaders + "Ocean.shader"));
         water.SetTexture("_RippleMap", Load<Texture2D>(Art + "Water/WaterRipples.png"));
@@ -89,6 +91,8 @@ static class RaftSceneBuilder
         Transform raft = CreateRaft(wood, ocean, boat);
         CreateOars(wreck, raft, boat);
         Transform player = CreatePlayer(raft, ocean);
+        Transform island = CreateIsland(ocean, raft, boat);
+        CreateMap(boat, player.GetComponentInChildren<Camera>(), island);
         SetField(ocean, "sun", sun);
         SetField(ocean, "viewer", player);
         CreatePostProcessing();
@@ -122,7 +126,7 @@ static class RaftSceneBuilder
         pipeline.supportsCameraOpaqueTexture = true;
         pipeline.supportsHDR = true;
         pipeline.msaaSampleCount = 4;
-        // The raft is the only thing casting shadows, so spend all the resolution on it.
+        // Shadows only matter close to the player, so spend all the resolution there.
         pipeline.shadowDistance = 20f;
         EditorUtility.SetDirty(pipeline);
 
@@ -150,9 +154,9 @@ static class RaftSceneBuilder
         volume.sharedProfile = profile;
     }
 
-    static Material CreateWoodMaterial(string name)
+    static Material CreateBakedMaterial(string folder, string name)
     {
-        string textures = $"{Art}{name}/{name}_";
+        string textures = $"{Art}{folder}/{name}_";
         Material material = CreateMaterial(name, Shader.Find("Universal Render Pipeline/Lit"));
         var mask = Load<Texture2D>(textures + "Mask.png");
         material.SetTexture("_BaseMap", Load<Texture2D>(textures + "Albedo.png"));
@@ -185,7 +189,11 @@ static class RaftSceneBuilder
     {
         RenderSettings.skybox = sky;
         RenderSettings.sun = sun;
-        RenderSettings.fog = false;
+        // Haze over the island, in the colour the sky has at the horizon. (The sea and sky do their own.)
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.ExponentialSquared;
+        RenderSettings.fogDensity = 0.0016f;
+        RenderSettings.fogColor = new Color(0.62f, 0.80f, 0.93f).gamma;
         RenderSettings.ambientMode = AmbientMode.Trilight;
         RenderSettings.ambientSkyColor = new Color(0.68f, 0.80f, 0.94f);
         RenderSettings.ambientEquatorColor = new Color(0.66f, 0.73f, 0.78f);
@@ -206,7 +214,7 @@ static class RaftSceneBuilder
     {
         var boat = new GameObject("Derelict Boat");
         // Dead ahead, just far enough to start as a speck on the horizon.
-        boat.transform.SetPositionAndRotation(new Vector3(-32f, 0f, 150f), Quaternion.Euler(0f, 43f, 0f));
+        boat.transform.SetPositionAndRotation(new Vector3(-32f, 0f, 150f), Quaternion.Euler(0f, 25f, 0f));
         boat.AddComponent<Rigidbody>().isKinematic = true;
         var floater = boat.AddComponent<Floater>();
         SetField(floater, "ocean", ocean);
@@ -216,16 +224,62 @@ static class RaftSceneBuilder
         // Half flooded: down by the stern and leaning towards the side the raft arrives on.
         var hull = new GameObject("Hull").transform;
         hull.SetParent(boat.transform, false);
-        hull.localRotation = Quaternion.Euler(-2.5f, 0f, -6f);
+        hull.SetLocalPositionAndRotation(new Vector3(0f, -0.02f, 0f), Quaternion.Euler(-2.5f, 0f, -6f));
         PlaceModel(BoatModel, wreck, hull);
+        PlaceShape(Art + "Boat/BoatCollider.fbx", hull);
+        return floater;
+    }
 
-        GameObject shape = PlaceModel(Art + "Boat/BoatCollider.fbx", null, hull);
-        foreach (MeshRenderer renderer in shape.GetComponentsInChildren<MeshRenderer>())
+    static Transform CreateIsland(OceanSurface ocean, Transform raft, Floater boat)
+    {
+        // Straight out from the wreck's open side, clear of the mast and ropes, with the bay facing it.
+        // That way is up on the map.
+        Quaternion bearing = Quaternion.Euler(0f, 110f, 0f);
+        var island = new GameObject("Island").transform;
+        island.SetPositionAndRotation(boat.transform.position + bearing * Vector3.forward * 300f, bearing);
+
+        Material ground = CreateBakedMaterial("Island", "Island");
+        // Close-up grain, repeated every 2.5 m over the 216 x 176 m the main textures cover.
+        ground.SetTexture("_DetailAlbedoMap", Load<Texture2D>(Art + "Island/Ground_Detail.png"));
+        ground.SetTexture("_DetailNormalMap", Load<Texture2D>(Art + "Island/Ground_DetailNormal.png"));
+        ground.SetTextureScale("_DetailAlbedoMap", new Vector2(216f / 2.5f, 176f / 2.5f));
+        ground.EnableKeyword("_DETAIL_MULX2");
+        Material plants = CreateBakedMaterial("Island", "IslandPlants");
+        plants.SetFloat("_Cull", (float)CullMode.Off);      // leaves are seen from both sides
+
+        GameObject terrain = PlaceModel(Art + "Island/Island.fbx", ground, island);
+        PlaceModel(Art + "Island/IslandPlants.fbx", plants, island);
+        PlaceShape(Art + "Island/IslandCollider.fbx", island);
+        MeshFilter surface = terrain.GetComponentInChildren<MeshFilter>();
+        var shore = surface.gameObject.AddComponent<MeshCollider>();
+        shore.sharedMesh = surface.sharedMesh;
+
+        SetField(raft.GetComponent<RaftMotion>(), "shore", shore);
+        SetField(ocean, "island", island);
+        island.gameObject.SetActive(false);                 // until the map has been read
+        return island;
+    }
+
+    static void CreateMap(Floater boat, Camera eyes, Transform island)
+    {
+        // On the stern bench, turned to be read by someone standing amidships.
+        GameObject sheet = PlaceModel(MapModel, CreateBakedMaterial("Map", "Map"), boat.transform.Find("Hull"));
+        sheet.name = "Map";
+        sheet.transform.SetLocalPositionAndRotation(new Vector3(-0.25f, 0.297f, -1.86f), Quaternion.Euler(0f, 192f, 0f));
+        AddReach(sheet, new Vector3(0f, 0.04f, 0f), new Vector3(0.44f, 0.12f, 0.32f));
+        var map = sheet.AddComponent<TreasureMap>();
+        SetField(map, "eyes", eyes);
+        SetField(map, "island", island);
+    }
+
+    /// <summary>Adds a model that is only there to be bumped into.</summary>
+    static void PlaceShape(string path, Transform parent)
+    {
+        foreach (MeshRenderer renderer in PlaceModel(path, null, parent).GetComponentsInChildren<MeshRenderer>())
         {
             renderer.enabled = false;
             renderer.gameObject.AddComponent<MeshCollider>().sharedMesh = renderer.GetComponent<MeshFilter>().sharedMesh;
         }
-        return floater;
     }
 
     static void CreateOars(Material wreck, Transform raft, Floater boat)
