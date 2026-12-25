@@ -53,6 +53,9 @@ public class FirstPersonController : MonoBehaviour
     /// <summary>While set, the player cannot walk or look around; <see cref="Direct"/> turns the head.</summary>
     public bool Directed { get; set; }
 
+    /// <summary>How the player's own world is turned in the real one. Only <see cref="Chute"/> turns it over.</summary>
+    public Quaternion Turned { get; set; } = Quaternion.identity;
+
     /// <summary>Compass direction and downward tilt of the player's gaze, in degrees.</summary>
     public float Yaw => yaw;
     public float Pitch => pitch;
@@ -165,7 +168,7 @@ public class FirstPersonController : MonoBehaviour
         Vector3 eyes = view.localPosition;
         eyes.y = Mathf.Lerp(eyes.y, eyeHeight, blend);
         view.localPosition = eyes;
-        view.rotation = Rocking() * Quaternion.Euler(pitch, yaw, 0f);
+        view.rotation = Turned * Rocking() * Quaternion.Euler(pitch, yaw, 0f);
     }
 
     void RidePlatform()

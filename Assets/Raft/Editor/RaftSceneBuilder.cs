@@ -26,8 +26,8 @@ static class RaftSceneBuilder
     const string MapModel = Art + "Map/Map.fbx";
     const string ChestModel = Art + "Chest/Chest.fbx";
     const string ChuteModel = Art + "Chute/ChutePiece.fbx";
-    const string NewestModel = ChuteModel;                      // a scene without it is out of date
-    const string KeepSceneKey = "Raft.KeepSceneWithoutChute";
+    const string Newest = "Assets/Raft/Scripts/DayAndNight.cs"; // a scene without it is out of date
+    const string KeepSceneKey = "Raft.KeepSceneWithoutNight";
 
     // Top of the planks, measured from the waterline. Printed by Blender/build_raft.py.
     const float DeckHeight = 0.36f;
@@ -43,14 +43,14 @@ static class RaftSceneBuilder
         if (!File.Exists(ScenePath))
             Build();
         else if (!Application.isBatchMode && EditorUserSettings.GetConfigValue(KeepSceneKey) != "yes" &&
-                 Array.IndexOf(AssetDatabase.GetDependencies(ScenePath), NewestModel) < 0)
+                 Array.IndexOf(AssetDatabase.GetDependencies(ScenePath), Newest) < 0)
             OfferUpdate();
     }
 
     static void OfferUpdate()
     {
         if (EditorUtility.DisplayDialog("Raft: new content",
-                "Your scene was made before the chest had a way down in it.\n\n" +
+                "Your scene was made before the ladder led anywhere.\n\n" +
                 "Rebuild it now? This replaces " + ScenePath + ", including any changes you made to it.",
                 "Rebuild", "Keep my scene"))
             Build();
@@ -93,7 +93,9 @@ static class RaftSceneBuilder
         Transform raft = CreateRaft(wood, ocean, boat);
         CreateOars(wreck, raft, boat);
         Transform player = CreatePlayer(raft, ocean);
-        Transform island = CreateIsland(ocean, raft, boat);
+        var dayAndNight = sun.gameObject.AddComponent<DayAndNight>();
+        SetField(dayAndNight, "ocean", ocean);
+        Transform island = CreateIsland(ocean, raft, boat, dayAndNight);
         CreateMap(boat, player.GetComponentInChildren<Camera>(), island);
         SetField(ocean, "sun", sun);
         SetField(ocean, "viewer", player);
@@ -232,7 +234,7 @@ static class RaftSceneBuilder
         return floater;
     }
 
-    static Transform CreateIsland(OceanSurface ocean, Transform raft, Floater boat)
+    static Transform CreateIsland(OceanSurface ocean, Transform raft, Floater boat, DayAndNight dayAndNight)
     {
         // Straight out from the wreck's open side, clear of the mast and ropes, with the bay facing it.
         // That way is up on the map.
@@ -255,7 +257,7 @@ static class RaftSceneBuilder
         MeshFilter surface = terrain.GetComponentInChildren<MeshFilter>();
         var shore = surface.gameObject.AddComponent<MeshCollider>();
         shore.sharedMesh = surface.sharedMesh;
-        CreateChest(island, ground);
+        CreateChest(island, ground, dayAndNight);
 
         SetField(raft.GetComponent<RaftMotion>(), "shore", shore);
         SetField(ocean, "island", island);
@@ -263,7 +265,7 @@ static class RaftSceneBuilder
         return island;
     }
 
-    static void CreateChest(Transform island, Material ground)
+    static void CreateChest(Transform island, Material ground, DayAndNight dayAndNight)
     {
         // Where the map has its cross: half sunk in the beach, facing the sea. Blender/build_chest.py
         // shapes the drifted sand to this exact spot and angle.
@@ -283,10 +285,10 @@ static class RaftSceneBuilder
         var treasure = chest.AddComponent<TreasureChest>();
         SetField(treasure, "lid", lid.transform);
         SetField(treasure, "lidShape", AddBox(lid, new Vector3(0f, 0.09f, -0.28f), new Vector3(0.88f, 0.18f, 0.5f)));
-        SetField(treasure, "chute", CreateChute(island, chest.transform.localPosition));
+        SetField(treasure, "chute", CreateChute(island, chest.transform.localPosition, dayAndNight));
     }
 
-    static Chute CreateChute(Transform island, Vector3 spot)
+    static Chute CreateChute(Transform island, Vector3 spot, DayAndNight dayAndNight)
     {
         Material stone = CreateMaterial("Chute", Load<Shader>(Shaders + "Chute.shader"));
         stone.SetTexture("_BaseMap", Load<Texture2D>(Art + "Chute/Chute_Albedo.png"));
@@ -309,6 +311,7 @@ static class RaftSceneBuilder
         var chute = shaft.AddComponent<Chute>();
         SetField(chute, "piece", piece.transform);
         SetField(chute, "end", end.transform);
+        SetField(chute, "sky", dayAndNight);
         shaft.SetActive(false);                             // until the chest is opened
         return chute;
     }

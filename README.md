@@ -2,8 +2,8 @@
 
 A wooden raft floating in an endless ocean, in first person. A slow current carries it to a derelict
 boat, where you find a map and a pair of oars. The map shows you an island; the oars take you there, and
-a chest lies where the map has its cross. There is no treasure in it: it opens onto a shaft with a ladder
-that never ends. Climb down or walk away.
+a chest lies where the map has its cross. There is no treasure in it: it opens onto a deep shaft with a
+ladder. Climb down or walk away. At the other end is the same beach, at night and upside down.
 
 ![Preview](Docs/preview.jpg)
 
@@ -14,17 +14,18 @@ that never ends. Climb down or walk away.
 1. Install **Unity 6000.7.1f1** (Unity 6.7 LTS) in Unity Hub.
 2. **Add project from disk**, pick this folder and open it.
 3. The first open builds the scene by itself (`Assets/Scenes/Raft.unity`). Press **Play**.
-   If you built the scene before the chest had a way down in it, Unity offers to rebuild it.
+   If you built the scene before the ladder led anywhere, Unity offers to rebuild it.
 
 | | Keyboard / mouse | Gamepad |
 |---|---|---|
 | Walk | WASD or arrows | Left stick |
 | Look | Mouse | Right stick |
 | Jump | Space | A / Cross |
-| Take the map or the oars, sit down to row, stand up, open the chest, climb down | E | X / Square |
+| Take the map or the oars, sit down to row, stand up, open the chest, climb down, let go | E | X / Square |
 | While rowing | W/S row, A/D turn | Left stick |
 | Leaning over the open chest | S steps back | Left stick |
 | On the ladder | W up, S down | Left stick |
+| Hanging out of the chest at the far end | W climbs back in | Left stick |
 | Free the mouse | Esc (click to grab it again) | |
 
 The boat starts as a speck on the horizon and takes about three and a half minutes to reach.
@@ -34,8 +35,10 @@ The map lies on the boat's rear bench. Taking it holds your gaze for about 13 se
 look up as the haze clears off the island. Rowing there takes a few minutes. The raft grounds on the
 beach and you can walk ashore. The chest is half buried in the sand right by the landing.
 
-The shaft has no bottom. Pieces of it move along with the player, so there is always more below, and the way
-back up is as long as the way down. Climb out at the top to get back to the beach.
+Climbing through the shaft takes about 50 seconds. The daylight fades on the way down, and in the dark halfway
+the shaft and the player are turned upside down together, which cannot be seen. The player then comes out
+of the same chest feet first, with the beach overhead and the stars below. Let go, and the world turns the right way up.
+The way back is the same: climb down at night and you come out by day.
 
 ## Tweak
 
@@ -47,7 +50,8 @@ back up is as long as the way down. Climb out at the top to get back to the beac
 | Where the boat waits | Move `Derelict Boat` |
 | Where the island is | Move `Island` (it is hidden until the map is read) |
 | Length of the map scene, zoom, haze | `Treasure Map` on `Derelict Boat > Hull > Map` |
-| Climbing speed, how far you see in the shaft | `Chute` on `Island > Chute` |
+| Climbing speed, how long the shaft is | `Chute` on `Island > Chute` |
+| Night: moon, sky, how dark it is | `Day And Night` on `Sun` |
 | Lamps, darkness in the shaft | `Assets/Raft/Materials/Chute.mat` |
 | How calm the sea is around the island | `Shelter` on `Ocean` |
 | Walk speed, mouse speed, camera rocking | `Player` object |

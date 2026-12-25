@@ -1,5 +1,5 @@
 // The shaft under the chest. No sunlight or scene lights reach it, so it brings its own: what little
-// daylight falls in from above, and a lamp in every piece, on and on. Chute.cs sets the globals.
+// light falls in from the opening, and a lamp in every piece. Chute.cs sets the globals.
 Shader "Raft/Chute"
 {
     Properties
@@ -46,8 +46,9 @@ Shader "Raft/Chute"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "OceanCore.hlsl"
 
-            float4 _ChuteTop;       // xyz = middle of the opening, w = distance at which the pieces end
-            float4 _ChuteLamp;      // xyz = the first flame, w = distance from one lamp to the next
+            float4 _ChuteTop;       // xyz = middle of the opening, w = how far one can see in here
+            float4 _ChuteLamp;      // xyz = flame number 0, w = how much lower the next one is
+            float4 _ChuteLamps;     // xy = numbers of the first and the last lamp
 
             TEXTURE2D(_BaseMap);    SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap);    SAMPLER(sampler_BumpMap);
@@ -102,8 +103,8 @@ Shader "Raft/Chute"
                 float thrownBack = 0.8 * exp(-0.75 * abs(to.y)) * (0.7 + 0.3 * facing);
                 float power = exp2(2.0 + 6.0 * smoothness);
                 float gleam = pow(saturate(dot(normal, normalize(direction + view))), power) * power * 0.02;
-                // Lamps are lit from the opening down; there are none above it.
-                return step(-0.5, lamp) * Flame(lamp) * float3(straight, thrownBack, straight * gleam);
+                float there = step(_ChuteLamps.x - 0.5, lamp) * step(lamp, _ChuteLamps.y + 0.5);
+                return there * Flame(lamp) * float3(straight, thrownBack, straight * gleam);
             }
 
             half4 Frag(Varyings input) : SV_Target
@@ -146,15 +147,7 @@ Shader "Raft/Chute"
                 color = lerp(color, albedo * _LampColor.rgb * 5.0 * Flame(nearest), glass);
 
                 // Everything sinks into the dark long before the pieces end.
-                float end = _ChuteTop.w;
-                color *= exp(-dist / _Darkness) * (1.0 - smoothstep(0.7 * end, 0.95 * end, dist));
-
-                // Past that the way out is just a star. It keeps its size, but never gets smaller than a pixel.
-                float2 aside = (_WorldSpaceCameraPos.xz - _ChuteTop.xz) + view.xz / min(view.y, -1e-4) * (_ChuteTop.y - _WorldSpaceCameraPos.y);
-                float pixel = max(max(length(ddx(aside)), length(ddy(aside))), 1e-4);
-                float radius = 0.32;
-                float star = saturate((max(radius, pixel * 0.7) - length(aside)) / pixel + 0.5) * min(1.0, radius * radius / (0.49 * pixel * pixel) + 0.15);
-                color += step(0.97 * end, dist) * step(view.y, -0.5) * star * _RaftSkyHorizon.rgb;
+                color *= exp(-dist / _Darkness) * (1.0 - smoothstep(0.7, 0.95, dist / _ChuteTop.w));
                 return half4(color, 1.0);
             }
             ENDHLSL

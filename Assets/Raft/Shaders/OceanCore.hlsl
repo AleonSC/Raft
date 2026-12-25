@@ -14,12 +14,18 @@ float4 _RaftSkyHorizon;
 float4 _RaftSunDirection;               // towards the sun
 float4 _RaftSunColor;
 float4 _RaftTime;                       // x = seconds
+float4 _RaftNight;                      // x = stars, 0 by day; y = brightness of the water's own colour, 1 by day
 
 // ---------------------------------------------------------------- sky
 
 float2 CloudUV(float3 dir)
 {
     return dir.xz / (max(dir.y, 0.0) + 0.16) * 0.11 + _RaftTime.x * float2(0.0011, 0.0004);
+}
+
+float CloudCover(float3 dir, float2 cloudNoise)
+{
+    return lerp(0.88, 0.40, _RaftNight.x) * smoothstep(0.50, 0.80, cloudNoise.x * 0.72 + cloudNoise.y * 0.28) * smoothstep(0.015, 0.22, dir.y);
 }
 
 // cloudNoise: x = big shapes, y = detail, both 0..1
@@ -32,17 +38,16 @@ float3 SkyColor(float3 dir, float2 cloudNoise)
     color += _RaftSunColor.rgb * (0.10 * pow(sun, 6.0) * exp(-up * 3.0) + 0.16 * pow(sun, 90.0));
 
     float density = cloudNoise.x * 0.72 + cloudNoise.y * 0.28;
-    float cover = smoothstep(0.50, 0.80, density) * smoothstep(0.015, 0.22, dir.y);
     float shade = smoothstep(0.55, 0.85, density);
     float3 cloud = _RaftSkyHorizon.rgb * 0.72
-                 + _RaftSunColor.rgb * lerp(0.30, 0.17, shade) * (1.0 + 1.6 * pow(sun, 12.0));
-    return lerp(color, cloud, cover * 0.88);
+                 + _RaftSunColor.rgb * lerp(0.30, 0.17, shade) * (1.0 + 1.6 * pow(sun, 12.0)) * lerp(1.0, 0.3, _RaftNight.x);
+    return lerp(color, cloud, CloudCover(dir, cloudNoise));
 }
 
 float3 SunDisc(float3 dir)
 {
     float sun = dot(dir, _RaftSunDirection.xyz);
-    return _RaftSunColor.rgb * 40.0 * smoothstep(0.99990, 0.99996, sun);
+    return _RaftSunColor.rgb * 40.0 * smoothstep(0.99990, 0.99996, sun) * step(_RaftNight.x, 0.0);
 }
 
 // ---------------------------------------------------------------- waves
@@ -146,7 +151,7 @@ float3 ShadeOcean(OceanInput i)
     float lit = lerp(0.45, 1.0, i.shadow);
     float through = pow(saturate(dot(i.view, normalize(float3(-sunDir.x, 0.15, -sunDir.z)))), 3.0);
     float crest = saturate(i.crest * 0.55 + 0.45);
-    float3 body = i.deepColor * lerp(0.7, 1.3, crest) * lit;
+    float3 body = i.deepColor * _RaftNight.y * lerp(0.7, 1.3, crest) * lit;
     body += i.scatterColor * _RaftSunColor.rgb * lit
           * (0.045 * crest + 0.16 * through * crest * crest + 0.07 * saturate(normal.x * sunDir.x + normal.z * sunDir.z));
     float3 transmit = exp(-i.thickness * float3(1.35, 0.55, 0.42));
@@ -161,7 +166,7 @@ float3 ShadeOcean(OceanInput i)
     float width = variance + 0.0011;
     float glint = exp(-tan2 / (2.0 * width)) / (6.2832 * width * nh * nh * nh * nh);
     float fh = 0.02 + 0.98 * pow(1.0 - saturate(dot(h, i.view)), 5.0);
-    color += _RaftSunColor.rgb * min(glint * fh / (4.0 * nv), 24.0) * saturate(sunDir.y * 4.0) * i.shadow;
+    color += _RaftSunColor.rgb * min(glint * fh / (4.0 * nv), lerp(24.0, 8.0, _RaftNight.x)) * saturate(sunDir.y * 4.0) * i.shadow;
 
     // Foam: flecks on the steep crests and a lacy edge where the water meets the logs.
     float edge = saturate(1.0 - i.thickness / 0.14);

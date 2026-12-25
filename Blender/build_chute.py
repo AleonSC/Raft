@@ -3,9 +3,10 @@
     python Blender/build_chute.py [--res 2048] [--preview out.png]
 
 Writes ChuteTop.fbx (the boards between the chest and the shaft, and the top of the ladder; origin at
-the chest's) and ChutePiece.fbx, one length of shaft that Unity stacks without end (origin at the
-middle of the chest, level with the piece's top). Laid out like build_chest.py, but standing upright:
-only the boards at the top lean with the chest.
+the chest's) and ChutePiece.fbx, one length of shaft that Unity stacks (origin at the middle of the
+chest, level with the piece's top). Turned upside down it still fits, rung for rung: Chute.cs does that
+halfway down. Laid out like build_chest.py, but standing upright: only the boards at the top lean with
+the chest.
 """
 import math
 import os
@@ -204,8 +205,8 @@ def add_top():
     boards(front, back, 4, right, far)
 
     add_rails(HEIGHT + 0.02, -CEILING, 4)
-    for y in (0.30, 0.0, -0.30):
-        add_rung(y)
+    for k in (1, 0):
+        add_rung(-CEILING + (k + 0.5) * RUNG)
 
 
 # --- Everything together ------------------------------------------------------
@@ -246,7 +247,7 @@ if __name__ == "__main__":
     add_wall()
     add_rails(0.0, -PIECE, 9)
     for k in range(round(PIECE / RUNG)):
-        add_rung(-(0.60 - CEILING) - k * RUNG)
+        add_rung(-(k + 0.5) * RUNG)
     add_brackets()
     add_lamp()
     box.at = TOP_AT
