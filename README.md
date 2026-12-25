@@ -27,6 +27,7 @@ ladder. Climb down or walk away. At the other end is the same beach, at night an
 | On the ladder | W up, S down | Left stick |
 | Hanging out of the chest at the far end | W climbs back in | Left stick |
 | Free the mouse | Esc (click to grab it again) | |
+| For testing: speed up time 2x, 4x, 8x, back to normal | F1 (not in release builds) | |
 
 The boat starts as a speck on the horizon and takes about three and a half minutes to reach.
 The current holds the raft beside it until you take the oars. Fall overboard and you are put back on the raft.

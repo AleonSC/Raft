@@ -211,7 +211,7 @@ public class FirstPersonController : MonoBehaviour
             yaw += mouse.x;
             pitch -= mouse.y;
         }
-        Vector2 stick = lookStick.ReadValue<Vector2>() * (stickSpeed * Time.deltaTime);
+        Vector2 stick = lookStick.ReadValue<Vector2>() * (stickSpeed * Time.unscaledDeltaTime);
         yaw += stick.x;
         pitch = Mathf.Clamp(pitch - stick.y, -maxPitch, maxPitch);
         transform.rotation = Quaternion.Euler(0f, yaw, 0f);
