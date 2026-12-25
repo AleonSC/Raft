@@ -1,0 +1,155 @@
+using UnityEngine;
+
+/// <summary>
+/// Moves the raft across the sea. A slow current carries it to the derelict boat and holds it
+/// alongside; once the oars are aboard the current lets go and only rowing moves it.
+/// </summary>
+[DefaultExecutionOrder(-60)]
+[RequireComponent(typeof(Floater))]
+public class RaftMotion : MonoBehaviour
+{
+    [SerializeField] Floater boat;
+
+    [Header("Current")]
+    [Tooltip("Metres per second. The boat starts about 150 m away.")]
+    [SerializeField] float driftSpeed = 0.75f;
+    [Tooltip("Space left between the raft and the boat, in metres.")]
+    [SerializeField] float berthGap = 0.3f;
+
+    [Header("Rowing")]
+    [Tooltip("Push of both oars together at the strongest point of a stroke.")]
+    [SerializeField] float power = 1.05f;
+    [Tooltip("Turning push when the oars work against each other.")]
+    [SerializeField] float turnPower = 36f;
+    [SerializeField] float drag = 0.26f;
+    [SerializeField] float sidewaysDrag = 0.9f;
+    [SerializeField] float turnDrag = 0.75f;
+
+    static readonly Vector2 RaftHalf = new Vector2(2.1f, 2.95f);
+    const float BoatHalfWidth = 1.1f;
+
+    // The boat seen from above, stern to bow: x = half its width, y = distance along it.
+    static readonly Vector2[] BoatOutline =
+    {
+        new Vector2(0.9f, -3f), new Vector2(1.08f, -1.4f), new Vector2(1.1f, 0.4f),
+        new Vector2(0.98f, 1.3f), new Vector2(0.6f, 2.3f), new Vector2(0.06f, 3.25f)
+    };
+
+    readonly Vector3[] hull = new Vector3[BoatOutline.Length * 2];
+
+    Floater raft;
+    Vector3 velocity;
+    float turnSpeed;
+    float leftPull, rightPull;
+    bool drifting = true;
+
+    void Awake() => raft = GetComponent<Floater>();
+
+    /// <summary>The current stops carrying the raft; from here on it is up to the oars.</summary>
+    public void CastOff() => drifting = false;
+
+    /// <summary>How hard each oar pushes the raft forward right now, -1 to 1.</summary>
+    public void Pull(float left, float right)
+    {
+        leftPull = left;
+        rightPull = right;
+    }
+
+    void Update()
+    {
+        if (drifting) Drift(Time.deltaTime);
+        else Row(Time.deltaTime);
+
+        raft.Place += velocity * Time.deltaTime;
+        raft.Course += turnSpeed * Time.deltaTime;
+        StayClearOfBoat();
+    }
+
+    void Drift(float dt)
+    {
+        // Aim for a spot beside the boat, on whichever side the raft is already on.
+        Vector3 abeam = Quaternion.Euler(0f, boat.Course, 0f) * Vector3.right;
+        float side = Vector3.Dot(raft.Place - boat.Place, abeam) < 0f ? -1f : 1f;
+        Vector3 berth = boat.Place + abeam * (side * (BoatHalfWidth + RaftHalf.x + berthGap));
+        Vector3 way = berth - raft.Place;
+        float distance = way.magnitude;
+
+        // Ease off on arrival, and swing round to lie parallel to the boat.
+        float speed = Mathf.Min(driftSpeed, distance * 0.2f);
+        velocity = Vector3.MoveTowards(velocity, way.normalized * speed, 0.15f * dt);
+
+        float turn = 0f;
+        if (distance < 30f)
+        {
+            float parallel = Mathf.DeltaAngle(raft.Course, boat.Course);
+            if (Mathf.Abs(parallel) > 90f) parallel = Mathf.DeltaAngle(raft.Course, boat.Course + 180f);
+            turn = Mathf.Clamp(parallel * 0.12f, -3f, 3f);
+        }
+        turnSpeed = Mathf.MoveTowards(turnSpeed, turn, 1.5f * dt);
+    }
+
+    void Row(float dt)
+    {
+        Quaternion heading = Quaternion.Euler(0f, raft.Course, 0f);
+        Vector3 forward = heading * Vector3.forward, right = heading * Vector3.right;
+
+        // The raft slides forward more easily than sideways, so it carves through a turn.
+        float ahead = Vector3.Dot(velocity, forward) + (leftPull + rightPull) * 0.5f * power * dt;
+        float aside = Vector3.Dot(velocity, right);
+        velocity = forward * (ahead * Mathf.Exp(-drag * dt)) + right * (aside * Mathf.Exp(-sidewaysDrag * dt));
+
+        turnSpeed += (leftPull - rightPull) * 0.5f * turnPower * dt;
+        turnSpeed *= Mathf.Exp(-turnDrag * dt);
+    }
+
+    /// <summary>
+    /// Finds the direction in which the raft and the boat overlap the least and moves the raft out
+    /// that way. If any direction shows a gap between them, they are not touching.
+    /// </summary>
+    void StayClearOfBoat()
+    {
+        if ((raft.Place - boat.Place).sqrMagnitude > 50f) return;
+
+        Quaternion heading = Quaternion.Euler(0f, raft.Course, 0f);
+        Quaternion toRaft = Quaternion.Inverse(heading);
+        Quaternion boatHeading = Quaternion.Euler(0f, boat.Course, 0f);
+        int last = hull.Length - 1;
+        for (int i = 0; i < BoatOutline.Length; i++)
+        {
+            Vector2 p = BoatOutline[i];
+            hull[i] = toRaft * (boat.Place + boatHeading * new Vector3(p.x, 0f, p.y) - raft.Place);
+            hull[last - i] = toRaft * (boat.Place + boatHeading * new Vector3(-p.x, 0f, p.y) - raft.Place);
+        }
+
+        float depth = float.MaxValue;
+        Vector3 push = Vector3.zero;
+        if (!Overlap(Vector3.right, ref depth, ref push) || !Overlap(Vector3.forward, ref depth, ref push)) return;
+        for (int i = 0; i <= last; i++)
+        {
+            Vector3 edge = hull[i == last ? 0 : i + 1] - hull[i];
+            if (!Overlap(new Vector3(edge.z, 0f, -edge.x).normalized, ref depth, ref push)) return;
+        }
+
+        push = heading * push;
+        raft.Place += push * depth;
+        float into = Vector3.Dot(velocity, push);
+        if (into < 0f) velocity -= push * into;
+    }
+
+    bool Overlap(Vector3 axis, ref float depth, ref Vector3 push)
+    {
+        float raftReach = Mathf.Abs(axis.x) * RaftHalf.x + Mathf.Abs(axis.z) * RaftHalf.y;
+        float min = float.MaxValue, max = float.MinValue;
+        foreach (Vector3 corner in hull)
+        {
+            float at = Vector3.Dot(corner, axis);
+            min = Mathf.Min(min, at);
+            max = Mathf.Max(max, at);
+        }
+        float back = raftReach - min, forward = max + raftReach;
+        if (back <= 0f || forward <= 0f) return false;
+        if (back < depth) { depth = back; push = -axis; }
+        if (forward < depth) { depth = forward; push = axis; }
+        return true;
+    }
+}

@@ -101,6 +101,16 @@ public class OceanSurface : MonoBehaviour
         return offset;
     }
 
+    /// <summary>Height of the water surface at a world position.</summary>
+    public float Height(float x, float z)
+    {
+        // Waves also push water sideways, so search for the water that has ended up here.
+        Vector3 offset = Displacement(x, z);
+        for (int i = 0; i < 4; i++)
+            offset = Displacement(x - offset.x, z - offset.z);
+        return offset.y;
+    }
+
     void Refresh()
     {
         UpdateWaves(Application.isPlaying ? Time.timeAsDouble : 0.0);

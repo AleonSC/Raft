@@ -1,13 +1,16 @@
+using System;
 using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using Object = UnityEngine.Object;
 
 /// <summary>
 /// Creates the render pipeline settings, materials and scene. Runs by itself the first time the
-/// project is opened (when the scene does not exist yet); after that only from the Raft menu.
+/// project is opened (when the scene does not exist yet) and offers to when the scene is from
+/// before the derelict boat was added; after that only from the Raft menu.
 /// </summary>
 [InitializeOnLoad]
 static class RaftSceneBuilder
@@ -18,14 +21,14 @@ static class RaftSceneBuilder
     const string Materials = "Assets/Raft/Materials/";
     const string Settings = "Assets/Raft/Settings/";
 
+    const string BoatModel = Art + "Boat/Boat.fbx";
+    const string OarModel = Art + "Boat/Oar.fbx";
+    const string KeepSceneKey = "Raft.KeepSceneWithoutBoat";
+
     // Top of the planks, measured from the waterline. Printed by Blender/build_raft.py.
     const float DeckHeight = 0.36f;
 
-    static RaftSceneBuilder()
-    {
-        if (!File.Exists(ScenePath))
-            EditorApplication.update += BuildWhenReady;
-    }
+    static RaftSceneBuilder() => EditorApplication.update += BuildWhenReady;
 
     static void BuildWhenReady()
     {
@@ -33,7 +36,22 @@ static class RaftSceneBuilder
             EditorApplication.isPlayingOrWillChangePlaymode)
             return;
         EditorApplication.update -= BuildWhenReady;
-        Build();
+        if (!File.Exists(ScenePath))
+            Build();
+        else if (!Application.isBatchMode && EditorUserSettings.GetConfigValue(KeepSceneKey) != "yes" &&
+                 Array.IndexOf(AssetDatabase.GetDependencies(ScenePath), BoatModel) < 0)
+            OfferUpdate();
+    }
+
+    static void OfferUpdate()
+    {
+        if (EditorUtility.DisplayDialog("Raft: new content",
+                "Your scene was made before the derelict boat and the oars were added.\n\n" +
+                "Rebuild it now? This replaces " + ScenePath + ", including any changes you made to it.",
+                "Rebuild", "Keep my scene"))
+            Build();
+        else
+            EditorUserSettings.SetConfigValue(KeepSceneKey, "yes");
     }
 
     [MenuItem("Raft/Rebuild Scene")]
@@ -53,7 +71,8 @@ static class RaftSceneBuilder
 
         ConfigurePipeline();
 
-        Material wood = CreateRaftMaterial();
+        Material wood = CreateWoodMaterial("Raft");
+        Material wreck = CreateWoodMaterial("Boat");
         var noise = Load<Texture2D>(Art + "Water/WaterNoise.png");
         Material water = CreateMaterial("Ocean", Load<Shader>(Shaders + "Ocean.shader"));
         water.SetTexture("_RippleMap", Load<Texture2D>(Art + "Water/WaterRipples.png"));
@@ -66,10 +85,12 @@ static class RaftSceneBuilder
         Light sun = CreateSun();
         SetUpEnvironment(sky, sun);
         OceanSurface ocean = CreateOcean(water);
-        Transform raft = CreateRaft(wood, ocean);
-        Transform player = CreatePlayer(raft);
-        SetReference(ocean, "sun", sun);
-        SetReference(ocean, "viewer", player);
+        Floater boat = CreateBoat(wreck, ocean);
+        Transform raft = CreateRaft(wood, ocean, boat);
+        CreateOars(wreck, raft, boat);
+        Transform player = CreatePlayer(raft, ocean);
+        SetField(ocean, "sun", sun);
+        SetField(ocean, "viewer", player);
         CreatePostProcessing();
 
         AssetDatabase.SaveAssets();
@@ -129,12 +150,13 @@ static class RaftSceneBuilder
         volume.sharedProfile = profile;
     }
 
-    static Material CreateRaftMaterial()
+    static Material CreateWoodMaterial(string name)
     {
-        Material material = CreateMaterial("Raft", Shader.Find("Universal Render Pipeline/Lit"));
-        var mask = Load<Texture2D>(Art + "Raft/Raft_Mask.png");
-        material.SetTexture("_BaseMap", Load<Texture2D>(Art + "Raft/Raft_Albedo.png"));
-        material.SetTexture("_BumpMap", Load<Texture2D>(Art + "Raft/Raft_Normal.png"));
+        string textures = $"{Art}{name}/{name}_";
+        Material material = CreateMaterial(name, Shader.Find("Universal Render Pipeline/Lit"));
+        var mask = Load<Texture2D>(textures + "Mask.png");
+        material.SetTexture("_BaseMap", Load<Texture2D>(textures + "Albedo.png"));
+        material.SetTexture("_BumpMap", Load<Texture2D>(textures + "Normal.png"));
         material.SetTexture("_MetallicGlossMap", mask);     // R = metallic, A = smoothness
         material.SetTexture("_OcclusionMap", mask);         // G = occlusion
         material.SetFloat("_Smoothness", 1f);
@@ -180,15 +202,78 @@ static class RaftSceneBuilder
         return ocean.AddComponent<OceanSurface>();
     }
 
-    static Transform CreateRaft(Material wood, OceanSurface ocean)
+    static Floater CreateBoat(Material wreck, OceanSurface ocean)
+    {
+        var boat = new GameObject("Derelict Boat");
+        // Dead ahead, just far enough to start as a speck on the horizon.
+        boat.transform.SetPositionAndRotation(new Vector3(-32f, 0f, 150f), Quaternion.Euler(0f, 43f, 0f));
+        boat.AddComponent<Rigidbody>().isKinematic = true;
+        var floater = boat.AddComponent<Floater>();
+        SetField(floater, "ocean", ocean);
+        SetField(floater, "halfSize", new Vector2(0.9f, 2.4f));
+        SetField(floater, "heaviness", 0.3f);
+
+        // Half flooded: down by the stern and leaning towards the side the raft arrives on.
+        var hull = new GameObject("Hull").transform;
+        hull.SetParent(boat.transform, false);
+        hull.localRotation = Quaternion.Euler(-2.5f, 0f, -6f);
+        PlaceModel(BoatModel, wreck, hull);
+
+        GameObject shape = PlaceModel(Art + "Boat/BoatCollider.fbx", null, hull);
+        foreach (MeshRenderer renderer in shape.GetComponentsInChildren<MeshRenderer>())
+        {
+            renderer.enabled = false;
+            renderer.gameObject.AddComponent<MeshCollider>().sharedMesh = renderer.GetComponent<MeshFilter>().sharedMesh;
+        }
+        return floater;
+    }
+
+    static void CreateOars(Material wreck, Transform raft, Floater boat)
+    {
+        // On the raft, hidden until they have been picked up.
+        var onRaft = new GameObject("Oars");
+        onRaft.transform.SetParent(raft, false);
+        AddReach(onRaft, new Vector3(0f, 0.75f, 0f), new Vector3(2.4f, 0.8f, 0.9f));
+        Transform left = PlaceModel(OarModel, wreck, onRaft.transform).transform;
+        Transform right = PlaceModel(OarModel, wreck, onRaft.transform).transform;
+        left.SetLocalPositionAndRotation(new Vector3(-2.06f, 0.44f, 0f), Quaternion.Euler(0f, 180f, 0f));
+        right.localPosition = new Vector3(2.06f, 0.44f, 0f);
+        var oars = onRaft.AddComponent<Oars>();
+        SetField(oars, "raft", raft.GetComponent<RaftMotion>());
+        SetField(oars, "leftOar", left);
+        SetField(oars, "rightOar", right);
+        onRaft.SetActive(false);
+
+        // In the boat, lying across the benches on the side nearest the raft.
+        var inBoat = new GameObject("Oars to take");
+        inBoat.transform.SetParent(boat.transform.Find("Hull"), false);
+        AddReach(inBoat, new Vector3(0.4f, 0.35f, -0.95f), new Vector3(0.6f, 0.4f, 3.3f));
+        PlaceModel(OarModel, wreck, inBoat.transform).transform.SetLocalPositionAndRotation(
+            new Vector3(0.33f, 0.325f, -1.0f), Quaternion.Euler(0f, -88f, 0f));
+        PlaceModel(OarModel, wreck, inBoat.transform).transform.SetLocalPositionAndRotation(
+            new Vector3(0.50f, 0.325f, -0.93f), Quaternion.Euler(0f, -93f, 0f));
+        SetField(inBoat.AddComponent<OarPickup>(), "oars", oars);
+    }
+
+    static void AddReach(GameObject owner, Vector3 center, Vector3 size) =>
+        AddBox(owner, center, size).isTrigger = true;
+
+    static GameObject PlaceModel(string path, Material material, Transform parent)
+    {
+        var model = (GameObject)PrefabUtility.InstantiatePrefab(Load<GameObject>(path), parent);
+        if (material != null)
+            foreach (MeshRenderer renderer in model.GetComponentsInChildren<MeshRenderer>())
+                renderer.sharedMaterial = material;
+        return model;
+    }
+
+    static Transform CreateRaft(Material wood, OceanSurface ocean, Floater boat)
     {
         var raft = new GameObject("Raft");
-        SetReference(raft.AddComponent<RaftFloat>(), "ocean", ocean);
         raft.AddComponent<Rigidbody>().isKinematic = true;
-
-        var model = (GameObject)PrefabUtility.InstantiatePrefab(Load<GameObject>(Art + "Raft/Raft.fbx"), raft.transform);
-        foreach (MeshRenderer renderer in model.GetComponentsInChildren<MeshRenderer>())
-            renderer.sharedMaterial = wood;
+        SetField(raft.AddComponent<Floater>(), "ocean", ocean);
+        SetField(raft.AddComponent<RaftMotion>(), "boat", boat);
+        PlaceModel(Art + "Raft/Raft.fbx", wood, raft.transform);
 
         // Logs, deck, and the two lashed cross-beams.
         AddBox(raft, new Vector3(0f, 0.08f, 0f), new Vector3(3.95f, 0.47f, 5.6f));
@@ -198,14 +283,15 @@ static class RaftSceneBuilder
         return raft.transform;
     }
 
-    static void AddBox(GameObject owner, Vector3 center, Vector3 size)
+    static BoxCollider AddBox(GameObject owner, Vector3 center, Vector3 size)
     {
         var box = owner.AddComponent<BoxCollider>();
         box.center = center;
         box.size = size;
+        return box;
     }
 
-    static Transform CreatePlayer(Transform raft)
+    static Transform CreatePlayer(Transform raft, OceanSurface ocean)
     {
         var player = new GameObject("Player");
         player.transform.position = new Vector3(0f, DeckHeight + 0.03f, -1.2f);
@@ -228,8 +314,10 @@ static class RaftSceneBuilder
         view.AddComponent<AudioListener>();
 
         var controller = player.AddComponent<FirstPersonController>();
-        SetReference(controller, "view", view.transform);
-        SetReference(controller, "raft", raft);
+        SetField(controller, "view", view.transform);
+        SetField(controller, "raft", raft);
+        SetField(controller, "ocean", ocean);
+        SetField(player.AddComponent<PlayerInteraction>(), "view", view.transform);
         return player.transform;
     }
 
@@ -256,10 +344,10 @@ static class RaftSceneBuilder
         return material;
     }
 
-    static void SetReference(Object target, string field, Object value)
+    static void SetField(Object target, string field, object value)
     {
         var serialized = new SerializedObject(target);
-        serialized.FindProperty(field).objectReferenceValue = value;
+        serialized.FindProperty(field).boxedValue = value;
         serialized.ApplyModifiedPropertiesWithoutUndo();
     }
 }
