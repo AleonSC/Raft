@@ -2,7 +2,8 @@ using UnityEngine;
 
 /// <summary>
 /// Turns the day the scene is set in into night, and back: the sun becomes the moon, and the sky, the
-/// sea, the haze and the light in the shade go with it. <see cref="Chute"/> does it out of sight.
+/// sea, the haze and the light in the shade go with it. The raft is not there at night, so the only way
+/// back is the way the player came. <see cref="Chute"/> does all of it out of sight.
 /// </summary>
 [RequireComponent(typeof(Light))]
 public class DayAndNight : MonoBehaviour
@@ -20,6 +21,8 @@ public class DayAndNight : MonoBehaviour
     [SerializeField] Color shade = new Color(0.30f, 0.37f, 0.50f);
     [Tooltip("What is left of the sea's own colour.")]
     [SerializeField, Range(0f, 1f)] float seaLight = 0.04f;
+    [Tooltip("Gone at night, and back where it was by day.")]
+    [SerializeField] GameObject raft;
 
     struct Look
     {
@@ -34,6 +37,11 @@ public class DayAndNight : MonoBehaviour
     void Awake()
     {
         sun = GetComponent<Light>();
+        if (raft == null)                       // scenes from before this field existed
+        {
+            var found = FindAnyObjectByType<RaftMotion>();
+            if (found != null) raft = found.gameObject;
+        }
         day = new Look
         {
             direction = transform.rotation,
@@ -67,6 +75,8 @@ public class DayAndNight : MonoBehaviour
     /// <summary>Day or night, and how much of its light there is: none at 0, all of it at 1.</summary>
     public void Show(bool night, float brightness)
     {
+        if (raft != null && raft.activeSelf == night) raft.SetActive(!night);
+
         Look look = night ? Night() : day;
         transform.rotation = look.direction;
         sun.color = look.light;

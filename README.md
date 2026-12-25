@@ -3,7 +3,8 @@
 A wooden raft floating in an endless ocean, in first person. A slow current carries it to a derelict
 boat, where you find a map and a pair of oars. The map shows you an island; the oars take you there, and
 a chest lies where the map has its cross. There is no treasure in it: it opens onto a deep shaft with a
-ladder. Climb down or walk away. At the other end is the same beach, at night and upside down.
+ladder. Climb down or walk away. At the other end is the same beach, at night and upside down, and the
+raft is gone.
 
 ![Preview](Docs/preview.jpg)
 
@@ -39,7 +40,8 @@ beach and you can walk ashore. The chest is half buried in the sand right by the
 Climbing through the shaft takes about 50 seconds. The daylight fades on the way down, and in the dark halfway
 the shaft and the player are turned upside down together, which cannot be seen. The player then comes out
 of the same chest feet first, with the beach overhead and the stars below. Let go, and the world turns the right way up.
-The way back is the same: climb down at night and you come out by day.
+The raft is not there at night, so the only way back is the same: climb down again and you come out by day,
+with the raft where you left it. Wade out too deep at night and you are washed back ashore.
 
 ## Tweak
 

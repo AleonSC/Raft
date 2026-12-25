@@ -95,6 +95,7 @@ static class RaftSceneBuilder
         Transform player = CreatePlayer(raft, ocean);
         var dayAndNight = sun.gameObject.AddComponent<DayAndNight>();
         SetField(dayAndNight, "ocean", ocean);
+        SetField(dayAndNight, "raft", raft.gameObject);
         Transform island = CreateIsland(ocean, raft, boat, dayAndNight);
         CreateMap(boat, player.GetComponentInChildren<Camera>(), island);
         SetField(ocean, "sun", sun);

@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// Simple first-person controller that is carried along by whatever it stands on.
 /// WASD / left stick to walk, mouse / right stick to look, Space / A to jump,
-/// Esc to free the mouse. Get out of your depth and you are put back on the raft.
+/// Esc to free the mouse. Get out of your depth and you are put back on the raft, or ashore if it is gone.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public class FirstPersonController : MonoBehaviour
@@ -39,6 +39,7 @@ public class FirstPersonController : MonoBehaviour
     Transform landedOn;
     Vector3 localPosition;      // where, in the platform's own space
     Vector3 deckSpawn;
+    Vector3 dryLand;            // the last place ashore that was well above the water
     float platformYaw, yaw, pitch;
     Vector3 lean = Vector3.up;
     Vector3 walk;
@@ -234,15 +235,26 @@ public class FirstPersonController : MonoBehaviour
         StepOnto(landed ? landedOn : platform);     // in the air, keep moving with the last one
 
         Vector3 feet = transform.position;
-        if (feet.y < ocean.Height(feet.x, feet.z) - overboardDepth)
+        float above = feet.y - ocean.Height(feet.x, feet.z);
+        if (landed && landedOn == null && above > 0.25f) dryLand = feet;
+        if (above < -overboardDepth) GetOutOfTheWater();
+    }
+
+    void GetOutOfTheWater()
+    {
+        walk = Vector3.zero;
+        fall = 0f;
+        if (!raft.gameObject.activeInHierarchy)
         {
-            platform = raft;
-            platformYaw = raft.eulerAngles.y;
-            localPosition = deckSpawn + Vector3.up * 0.1f;
-            walk = Vector3.zero;
-            fall = 0f;
-            RidePlatform();
+            platform = null;
+            transform.position = dryLand + Vector3.up * 0.1f;
+            Physics.SyncTransforms();
+            return;
         }
+        platform = raft;
+        platformYaw = raft.eulerAngles.y;
+        localPosition = deckSpawn + Vector3.up * 0.1f;
+        RidePlatform();
     }
 
     // Called by body.Move for everything it touches.
