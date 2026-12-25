@@ -28,7 +28,6 @@ FRONT = HEIGHT / WIDTH                  # the drawing fills this much of the squ
 # Layout of the drawing, in 0..1 across the width; y runs down from the top edge.
 ISLAND_AT, ISLAND_SCALE = (0.525, 0.235), 0.00325       # centre, and widths per metre
 WRECK_AT = (0.44, 0.600)
-LANDING = (10.0, -36.0)                 # where the cross goes, in island metres
 INK, RED = (0.030, 0.017, 0.009), (0.300, 0.026, 0.014)
 
 
@@ -244,7 +243,7 @@ def paint(folder, size):
         a, b = inset + off, FRONT - inset - off
         pen.stroke([(a, a), (1 - a, a), (1 - a, b), (a, b)], w, 0.0012, 205, closed=True)
 
-    cross = on_map(*LANDING)
+    cross = on_map(*shape.LANDING)
     way = curve([(WRECK_AT[0] + 0.012, WRECK_AT[1] - 0.088), (0.475, 0.470), (0.535, 0.430), (cross[0] + 0.004, cross[1] + 0.028)], 60)
     walked, last = 0.0, way[0]
     dash = [way[0]]

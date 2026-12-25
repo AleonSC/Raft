@@ -6,6 +6,7 @@ of the island. In Unity that is the island's local X and Z.
 import numpy as np
 
 HALF_U, HALF_V = 108.0, 88.0            # half the size of the modelled sea floor
+LANDING = (10.0, -36.0)                 # the cross on the map, where the chest is
 
 _perm = np.random.default_rng(7).permutation(256)
 _perm = np.concatenate([_perm, _perm, _perm]).astype(np.int32)

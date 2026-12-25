@@ -1,4 +1,4 @@
-"""Shared modelling, material and baking code for the raft, the derelict boat and the island.
+"""Shared modelling, material and baking code for the raft, the derelict boat, the island and the chest.
 
 Everything is built from swept shapes that carry a "grain" coordinate, textured with one
 procedural material, then baked down to three textures that Unity's URP Lit shader reads.
@@ -15,7 +15,7 @@ import numpy as np
 from mathutils import Vector, noise
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PLANK, LOG, ROPE, NAIL, PAINT, CLOTH, LEAF, BARK, STONE = (float(k) for k in range(9))
+PLANK, LOG, ROPE, NAIL, PAINT, CLOTH, LEAF, BARK, STONE, OAK, IRON, GOLD, GEM = (float(k) for k in range(13))
 
 
 def parse_args():
@@ -256,6 +256,10 @@ def make_material(ob):
     is_leaf = m("COMPARE", kind, LEAF, 0.1)
     is_bark = m("COMPARE", kind, BARK, 0.1)
     is_stone = m("COMPARE", kind, STONE, 0.1)
+    is_oak = m("COMPARE", kind, OAK, 0.1)               # wood like any other, only darker
+    is_iron = m("COMPARE", kind, IRON, 0.1)
+    is_gold = m("COMPARE", kind, GOLD, 0.1)
+    is_gem = m("COMPARE", kind, GEM, 0.1)
     x = m("ADD", g[0], m("MULTIPLY", tint, 61.0))
     y, z = g[1], g[2]
 
@@ -352,6 +356,31 @@ def make_material(ob):
     stone = N.mix(m("MULTIPLY", split_l, 0.8), stone, (0.045, 0.038, 0.032, 1))
     stone_h = m("ADD", m("ADD", m("MULTIPLY", stone_a, 9.0), m("MULTIPLY", stone_b, 5.0)), m("MULTIPLY", split_l, -5.0))
 
+    # --- rusted iron: grain is the position in metres ---
+    pit = N.noise(N.vec(m("MULTIPLY", g[0], 55), m("MULTIPLY", g[1], 55), m("MULTIPLY", g[2], 55)), 4, 0.6)
+    scale = N.noise(N.vec(m("MULTIPLY", g[0], 13), m("MULTIPLY", g[1], 13), m("ADD", m("MULTIPLY", g[2], 13), tint)), 3)
+    iron = N.mix(N.smooth(m("ADD", m("MULTIPLY", scale, 0.6), m("MULTIPLY", pit, 0.4)), 0.42, 0.60),
+                 (0.060, 0.056, 0.054, 1), (0.200, 0.078, 0.030, 1))
+    iron = N.mix(tone, iron, (0.004, 0.003, 0.003, 1))  # tone 1 is the dark of a hole
+    iron_h = m("ADD", m("MULTIPLY", pit, 1.5), m("MULTIPLY", scale, 0.8))
+
+    # --- gold: x/y run from -1 to 1 across the face of a coin; tone goes from bright to deep in the heap ---
+    coin_r = m("SQRT", m("ADD", m("MULTIPLY", g[0], g[0]), m("MULTIPLY", g[1], g[1])))
+    beads = m("MULTIPLY", N.smooth(coin_r, 0.76, 0.82), N.smooth(coin_r, 0.88, 0.95, 1.0, 0.0))
+    stamp = N.smooth(N.noise(N.vec(m("MULTIPLY", g[0], 2.4), m("MULTIPLY", g[1], 2.4), m("MULTIPLY", tint, 90)), 2), 0.47, 0.55)
+    stamp = m("MULTIPLY", stamp, N.smooth(coin_r, 0.55, 0.68, 1.0, 0.0))
+    relief = m("MAXIMUM", beads, stamp)
+    gold = N.mix(tint, (0.930, 0.560, 0.130, 1), (1.000, 0.690, 0.240, 1))
+    gold = N.mix(m("MULTIPLY", m("SUBTRACT", 1.0, relief), 0.30), gold, (0.420, 0.200, 0.040, 1))
+    gold = N.mix(m("MULTIPLY", tone, 0.6), gold, (0.210, 0.100, 0.022, 1))
+    gold_h = m("MULTIPLY", relief, 0.30)
+
+    # --- gems: x is a brightness for each facet; tone picks ruby, emerald, sapphire or pearl ---
+    gem = N.mix(m("GREATER_THAN", tone, 0.25), (0.520, 0.010, 0.030, 1), (0.010, 0.330, 0.110, 1))
+    gem = N.mix(m("GREATER_THAN", tone, 0.50), gem, (0.020, 0.090, 0.480, 1))
+    gem = N.mix(m("GREATER_THAN", tone, 0.75), gem, (0.800, 0.740, 0.650, 1))
+    gem = N.mix(1.0, gem, N.vec(g[0], g[0], g[0]), "MULTIPLY")
+
     # --- wet, algae-stained band around the waterline (logs only) ---
     wobble = N.noise(pos, 3)
     level = m("ADD", height_z, m("MULTIPLY", m("SUBTRACT", wobble, 0.5), 0.16))
@@ -366,12 +395,18 @@ def make_material(ob):
     color = N.mix(is_leaf, color, leaf)
     color = N.mix(is_bark, color, bark)
     color = N.mix(is_stone, color, stone)
+    color = N.mix(is_oak, color, N.mix(1.0, wood, (0.56, 0.43, 0.36, 1), "MULTIPLY"))
+    color = N.mix(is_iron, color, iron)
+    color = N.mix(is_gold, color, gold)
+    color = N.mix(is_gem, color, gem)
     color = N.mix(algae, color, (0.040, 0.058, 0.022, 1))
     color = N.mix(m("MULTIPLY", wet, 0.55), color, (0.018, 0.014, 0.010, 1))
     rough = m("ADD", 0.72, m("MULTIPLY", fibre, 0.22))
     rough = m("SUBTRACT", rough, m("MULTIPLY", is_nail, 0.25))
     rough = m("SUBTRACT", rough, m("MULTIPLY", wet, 0.45))
     rough = m("SUBTRACT", rough, m("MULTIPLY", is_leaf, 0.22))
+    rough = m("SUBTRACT", rough, m("MULTIPLY", is_gold, m("SUBTRACT", 0.52, m("MULTIPLY", tone, 0.25))))
+    rough = m("SUBTRACT", rough, m("MULTIPLY", is_gem, 0.62))
     # Barnacles crowd the painted planks below the waterline.
     shell_v = N.add("ShaderNodeTexVoronoi")
     N.put(shell_v.inputs["Vector"], pos)
@@ -384,10 +419,12 @@ def make_material(ob):
 
     bare = m("SUBTRACT", 1.0, m("MAXIMUM", m("MAXIMUM", is_rope, is_nail), m("MAXIMUM", is_paint, is_cloth)))
     bare = m("SUBTRACT", bare, m("ADD", is_leaf, m("ADD", is_bark, is_stone)))
+    bare = m("SUBTRACT", bare, m("ADD", is_iron, m("ADD", is_gold, is_gem)))
     height = m("ADD", m("MULTIPLY", wood_h, bare), m("MULTIPLY", rope_h, is_rope))
     height = m("ADD", height, m("ADD", m("MULTIPLY", paint_h, is_paint), m("MULTIPLY", cloth_h, is_cloth)))
     height = m("ADD", height, m("ADD", m("MULTIPLY", leaf_h, is_leaf),
                                 m("ADD", m("MULTIPLY", bark_h, is_bark), m("MULTIPLY", stone_h, is_stone))))
+    height = m("ADD", height, m("ADD", m("MULTIPLY", iron_h, is_iron), m("MULTIPLY", gold_h, is_gold)))
     height = m("ADD", height, m("MULTIPLY", shell, 1.6))
 
     bump = N.add("ShaderNodeBump")
@@ -403,10 +440,12 @@ def make_material(ob):
     target = N.add("ShaderNodeTexImage")
     tree.nodes.active = target
     ob.data.materials.append(mat)
-    return tree, dict(color=color, rough=rough, emit=emit, bsdf=bsdf, out=out, target=target)
+    # Only half a metal: Unity's scene has no sky reflections, and pure metal would be black without them.
+    metal = m("ADD", m("MULTIPLY", is_gold, 0.5), m("MULTIPLY", is_iron, 0.3))
+    return tree, dict(color=color, rough=rough, metal=metal, emit=emit, bsdf=bsdf, out=out, target=target)
 
 
-def bake_all(tree, n, size, ao_samples):
+def bake_all(tree, n, size, ao_samples, with_metal=False):
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
     sc.cycles.device = "CPU"
@@ -436,10 +475,12 @@ def bake_all(tree, n, size, ao_samples):
     normal = bake("NORMAL", samples=4)
     rough = bake("EMIT", n["rough"], res=half)[..., 0]
     ao = bake("AO", samples=ao_samples, res=half)[..., 0]
-    return albedo, normal, rough, ao
+    if not with_metal:
+        return albedo, normal, rough, ao
+    return albedo, normal, rough, ao, bake("EMIT", n["metal"], res=half)[..., 0]
 
 
-def save_textures(name, folder, albedo, normal, rough, ao):
+def save_textures(name, folder, albedo, normal, rough, ao, metal=None):
     from PIL import Image, ImageFilter
     ao8 = Image.fromarray((np.clip(ao, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1))
     big = np.asarray(ao8.resize(albedo.shape[:2], Image.BILINEAR), np.float32)[..., None] / 255
@@ -450,7 +491,7 @@ def save_textures(name, folder, albedo, normal, rough, ao):
     Image.fromarray(to8(normal)).save(os.path.join(folder, name + "_Normal.png"), optimize=True)
     # URP Lit layout: R = metallic, G = occlusion, A = smoothness.
     zero = np.zeros_like(rough)
-    mask = np.dstack([zero, np.asarray(ao8, np.float32) / 255, zero, 1 - rough])
+    mask = np.dstack([zero if metal is None else metal, np.asarray(ao8, np.float32) / 255, zero, 1 - rough])
     Image.fromarray(to8(mask), "RGBA").save(os.path.join(folder, name + "_Mask.png"), optimize=True)
 
 
@@ -512,11 +553,11 @@ def save_blend(filename):
     bpy.ops.wm.save_mainfile(compress=True)
 
 
-def finish(ob, name, args):
+def finish(ob, name, args, with_metal=False):
     """Bakes the object's textures and swaps them in."""
     folder = art_folder(name)
     tree, nodes = make_material(ob)
-    save_textures(name, folder, *bake_all(tree, nodes, args.res, args.ao_samples))
+    save_textures(name, folder, *bake_all(tree, nodes, args.res, args.ao_samples, with_metal))
     use_baked_material(ob, name, folder)
 
 

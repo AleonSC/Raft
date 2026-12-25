@@ -24,8 +24,9 @@ static class RaftSceneBuilder
     const string BoatModel = Art + "Boat/Boat.fbx";
     const string OarModel = Art + "Boat/Oar.fbx";
     const string MapModel = Art + "Map/Map.fbx";
-    const string NewestModel = MapModel;                        // a scene without it is out of date
-    const string KeepSceneKey = "Raft.KeepSceneWithoutMap";
+    const string ChestModel = Art + "Chest/Chest.fbx";
+    const string NewestModel = ChestModel;                      // a scene without it is out of date
+    const string KeepSceneKey = "Raft.KeepSceneWithoutChest";
 
     // Top of the planks, measured from the waterline. Printed by Blender/build_raft.py.
     const float DeckHeight = 0.36f;
@@ -48,7 +49,7 @@ static class RaftSceneBuilder
     static void OfferUpdate()
     {
         if (EditorUtility.DisplayDialog("Raft: new content",
-                "Your scene was made before the treasure map and the island were added.\n\n" +
+                "Your scene was made before the treasure chest was added.\n\n" +
                 "Rebuild it now? This replaces " + ScenePath + ", including any changes you made to it.",
                 "Rebuild", "Keep my scene"))
             Build();
@@ -253,11 +254,44 @@ static class RaftSceneBuilder
         MeshFilter surface = terrain.GetComponentInChildren<MeshFilter>();
         var shore = surface.gameObject.AddComponent<MeshCollider>();
         shore.sharedMesh = surface.sharedMesh;
+        CreateChest(island, ground);
 
         SetField(raft.GetComponent<RaftMotion>(), "shore", shore);
         SetField(ocean, "island", island);
         island.gameObject.SetActive(false);                 // until the map has been read
         return island;
+    }
+
+    static void CreateChest(Transform island, Material ground)
+    {
+        // Where the map has its cross: half sunk in the beach, facing the sea. Blender/build_chest.py
+        // shapes the drifted sand to this exact spot and angle.
+        var cross = new Vector3(10f, 0.69f, -36f);
+        PlaceModel(Art + "Chest/ChestSand.fbx", ground, island).transform.localPosition = cross;
+
+        Material wood = CreateBakedMaterial("Chest", "Chest");
+        GameObject chest = PlaceModel(ChestModel, wood, island);
+        chest.transform.SetLocalPositionAndRotation(cross + 0.13f * Vector3.down, Quaternion.Euler(-7f, 28f, 4f));
+        // Taller than its sides, so that it stays too high to step into once it is open.
+        AddBox(chest, new Vector3(0f, 0.25f, 0f), new Vector3(0.88f, 0.5f, 0.56f));
+        AddReach(chest, new Vector3(0f, 0.32f, 0f), new Vector3(1f, 0.64f, 0.7f));
+
+        GameObject lid = PlaceModel(Art + "Chest/ChestLid.fbx", wood, chest.transform);
+        lid.transform.localPosition = new Vector3(0f, 0.36f, 0.28f);     // the hinge
+
+        var glow = new GameObject("Glow").AddComponent<Light>();
+        glow.transform.SetParent(chest.transform, false);
+        glow.transform.localPosition = new Vector3(0f, 0.72f, -0.04f);
+        glow.type = LightType.Point;
+        glow.color = new Color(1f, 0.76f, 0.42f);
+        glow.intensity = 0.11f;
+        glow.range = 1.3f;
+        glow.enabled = false;
+
+        var treasure = chest.AddComponent<TreasureChest>();
+        SetField(treasure, "glow", glow);
+        SetField(treasure, "lid", lid.transform);
+        SetField(treasure, "lidShape", AddBox(lid, new Vector3(0f, 0.09f, -0.28f), new Vector3(0.88f, 0.18f, 0.5f)));
     }
 
     static void CreateMap(Floater boat, Camera eyes, Transform island)
