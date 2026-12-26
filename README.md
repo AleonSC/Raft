@@ -37,11 +37,11 @@ island: you are in the Watcher's field, with ten lamps to light and something th
 | Free the mouse (in the field: pause) | Esc (click to go on) | Start |
 | For testing: speed up time 2x, 4x, 8x, back to normal | F1 (not in release builds) | |
 
-The boat starts as a speck on the horizon and takes about three and a half minutes to reach.
+The boat starts as a speck on the horizon and takes about 50 seconds to reach.
 The current holds the raft beside it until you take the oars. Fall overboard and you are put back on the raft.
 
 The map lies on the boat's rear bench. Taking it holds your gaze for about 13 seconds: you read it, then
-look up as the haze clears off the island. Rowing there takes a few minutes. The raft grounds on the
+look up as the haze clears off the island. Rowing there takes a little under a minute. The raft grounds on the
 beach and you can walk ashore. The chest is half buried in the sand right by the landing.
 
 Climbing through the shaft takes about 50 seconds. The daylight fades on the way down, and in the dark halfway
@@ -62,7 +62,7 @@ eight minutes, and after the ending you wake up on the raft.
 |---|---|
 | Wave size, sky colours | `Ocean` object |
 | How the raft and boat ride the waves | `Floater` on `Raft` and `Derelict Boat` |
-| Drift speed, rowing power, turning | `Raft Motion` on `Raft` |
+| Current speed, rowing power, turning | `Raft Motion` on `Raft` |
 | Where the boat waits | Move `Derelict Boat` |
 | Where the island is | Move `Island` (it is hidden until the map is read) |
 | Length of the map scene, zoom, haze | `Treasure Map` on `Derelict Boat > Hull > Map` |
