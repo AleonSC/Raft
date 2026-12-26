@@ -1,4 +1,4 @@
-"""Builds the derelict fishing boat and its oars, bakes their textures and exports for Unity.
+"""Builds the old fishing boat and its oars, bakes their textures and exports for Unity.
 
     python Blender/build_boat.py [--res 4096] [--preview out.png]
 
@@ -16,7 +16,7 @@ from mathutils import Vector, noise
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kit
-from kit import CLOTH, LOG, PAINT, PLANK, ROPE, M, sweep
+from kit import CLOTH, LOG, NAIL, PAINT, PLANK, ROPE, M, sweep
 
 random.seed(5)
 
@@ -27,9 +27,13 @@ MAST_T = 0.60
 BLUE, CREAM = 0.0, 1.0                  # paint tones
 OAR_PARK = Vector((0, 9, 3))            # baked out of the way of the boat, exported at the origin
 
-# Planks that have come off: (side, strake, from, to) with 0 = stern and 1 = bow.
+# Planks that have come off: (side, strake, from, to) with 0 = stern and 1 = bow. None are below the water.
 MISSING = [(1, 5, 0.50, 0.655), (1, 4, 0.545, 0.62), (1, 7, 0.735, 0.80),
-           (-1, 5, 0.60, 0.74), (-1, 6, 0.655, 0.72), (-1, 3, 0.24, 0.33)]
+           (-1, 5, 0.60, 0.74), (-1, 6, 0.655, 0.72)]
+# Holes that somebody once nailed a board over: (side, from, to, middle in 0 = keel to 1 = rail, width).
+PATCHES = [(-1, 0.21, 0.36, 0.45, 0.17), (-1, 0.31, 0.45, 0.80, 0.13), (1, 0.27, 0.41, 0.70, 0.15), (1, 0.84, 0.94, 0.66, 0.13),
+           (1, 0.50, 0.68, 0.565, 0.10)]
+ROWLOCKS = 0.27                         # where the oars go
 
 
 # --- Hull shape ---------------------------------------------------------------
@@ -189,6 +193,49 @@ def add_backbone():
           lambda l, p, _: (p[0], p[1], l), [(0, len(outline), 0.6)], cap_weight=1.0, tone=BLUE)
 
 
+def add_patches():
+    for side, t0, t1, s, width in PATCHES:
+        rings = 9
+        slant = random.uniform(-0.03, 0.03)
+        centers, frames = [], []
+        for i in range(rings):
+            f = i / (rings - 1)
+            t, at = lerp(t0, t1, f), s + slant * (f - 0.5)
+            n = outward(side, t, at)
+            along = (hull(side, t + 0.01, at) - hull(side, t - 0.01, at)).normalized()
+            centers.append(hull(side, t, at) + n * (BOARD * 2 + 0.016))
+            frames.append((n.cross(along).normalized(), n))
+        w, h, c = width / 2, 0.011, 0.004
+        box = [(-w, -h), (-w, h - c), (-w + c, h), (0, h), (w - c, h), (w, h - c), (w, -h)]
+        seed = random.uniform(0, 100)
+        sweep(centers, frames,
+              lambda i, k: (box[k][0] * (1 + 0.09 * noise.noise((i * 0.6, seed, box[k][0] * 9))), box[k][1]), PLANK,
+              lambda l, p, _: (l, p[0] + 0.03, p[1] + 0.06), [(0, 6, 1.0), (6, 7, 0.3)], tone=random.uniform(0.6, 1.0))
+        for i in (0, rings - 1):
+            along = (centers[1] - centers[0]).normalized() * (0.03 if i == 0 else -0.03)
+            for k in (-0.32, 0.32):
+                add_nail(centers[i] + along + frames[i][0] * width * k + frames[i][1] * h, frames[i][1])
+
+
+def add_nail(p, out):
+    side = out.orthogonal().normalized()
+    up = out.cross(side)
+    rings = ((0.0, 1.0), (0.6, 0.85), (0.9, 0.4))
+    sweep([p + out * (0.006 * h - 0.001) for h, _ in rings], [(side, up)] * 3,
+          lambda i, s: (0.009 * rings[i][1] * math.cos(s / 6 * math.tau), 0.009 * rings[i][1] * math.sin(s / 6 * math.tau)),
+          NAIL, lambda l, p, _: (l, p[0], p[1]), [(0, 6, 0.6)])
+
+
+def add_rowlocks():
+    """Two pegs on each side to hold an oar between them."""
+    for side in (1, -1):
+        add_board(hull(side, ROWLOCKS - 0.035, 1.0) + Vector((side * 0.008, 0, 0.044)),
+                  hull(side, ROWLOCKS + 0.035, 1.0) + Vector((side * 0.008, 0, 0.044)), 0.07, 0.03)
+        for along in (-0.055, 0.055):
+            foot = hull(side, ROWLOCKS + along / LENGTH, 1.0) + Vector((side * 0.008, 0, 0.03))
+            add_pole(foot, foot + Vector((0, 0, 0.125)), 0.014, 0.011, segs=8, rings=4)
+
+
 def add_board(a, b, width, thick, kind=PLANK, weight=0.9, twist=0.0):
     """A plain plank between two points, lying flat."""
     rings, seed = 10, random.uniform(0, 100)
@@ -300,7 +347,7 @@ def add_sail(fore, aft):
     for i in range(cols + 1):
         u = i / cols
         ragged = 0.5 + 0.5 * noise.noise((u * 5.5, 1.7, 0)) + 0.22 * noise.noise((u * 19, 4.1, 0))
-        drop.append((0.85 + 0.75 * u) * lerp(0.45, 1.0, min(1, max(0, ragged))))
+        drop.append((0.75 + 0.35 * u) * lerp(0.30, 1.0, min(1, max(0, ragged))))
     pos, front, back = {}, {}, {}
     for i in range(cols + 1):
         for j in range(rows + 1):
@@ -314,7 +361,7 @@ def add_sail(fore, aft):
 
     def torn(i, j):
         u, v = (i + 0.5) / cols, (j + 0.5) / rows
-        if noise.noise((u * 7, v * 5, 21)) > 0.43 and v > 0.12:
+        if noise.noise((u * 7, v * 5, 21)) > 0.30 and v > 0.12:
             return True
         return abs(u - 0.62 - 0.05 * math.sin(v * 9)) < 0.018 and v > 0.45      # a long rip
 
@@ -349,11 +396,11 @@ def add_sail(fore, aft):
 
 
 def add_oar():
-    """Origin at the point that rests on the raft's edge; blade towards -X."""
-    stations = [(1.62, .017, .017), (1.60, .021, .021), (1.50, .022, .022), (1.38, .020, .020), (1.34, .026, .026),
-                (0.60, .027, .027), (0.16, .027, .027), (0.15, .033, .033), (0.0, .034, .034), (-0.15, .033, .033),
-                (-0.16, .027, .027), (-0.70, .024, .024), (-1.05, .023, .021), (-1.18, .034, .018), (-1.30, .062, .013),
-                (-1.45, .078, .010), (-1.62, .082, .009), (-1.74, .078, .008), (-1.77, .060, .007)]
+    """Origin at the collar that lies between the pegs; blade towards -X."""
+    stations = [(0.87, .017, .017), (0.85, .021, .021), (0.75, .022, .022), (0.63, .020, .020), (0.59, .026, .026),
+                (0.16, .027, .027), (0.15, .033, .033), (0.0, .034, .034), (-0.15, .033, .033), (-0.16, .027, .027),
+                (-0.80, .026, .026), (-1.45, .024, .024), (-1.80, .023, .021), (-1.93, .034, .018), (-2.05, .062, .013),
+                (-2.20, .078, .010), (-2.37, .082, .009), (-2.49, .078, .008), (-2.52, .060, .007)]
     segs = 12
     centers = [OAR_PARK + Vector((x, 0, 0)) for x, _, _ in stations]
     frames = [(Vector((0, 1, 0)), Vector((0, 0, 1)))] * len(stations)
@@ -425,9 +472,12 @@ def split_oar(ob):
 
 args = kit.parse_args()
 bpy.ops.wm.read_factory_settings(use_empty=True)
+kit.AGE = 1.0
 add_hull()
+add_patches()
 add_backbone()
 add_inside()
+add_rowlocks()
 add_rig()
 add_oar()
 boat = kit.make_object("Boat")

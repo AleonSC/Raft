@@ -1,8 +1,9 @@
 # Raft
 
-A wooden raft floating in an endless ocean, in first person. A slow current carries it to a derelict
-boat, where you find a map and a pair of oars. The map shows you an island; the oars take you there, and
-a chest lies where the map has its cross. There is no treasure in it: it opens onto a deep shaft with a
+Adrift on a crate in an endless ocean, in first person, with the rest of the cargo floating all around.
+There is nothing to do but look, until a slow current brings you to an old boat. In it you find a map and
+a pair of oars. The map shows you an island; you row the boat there, and a chest lies where the map has
+its cross. There is no treasure in it: it opens onto a deep shaft with a
 ladder. Climb down or walk away. At the other end you come out of the ground upside down, and not on the
 island: you are in the Watcher's field, with ten lamps to light and something that does not want you to.
 
@@ -19,14 +20,14 @@ island: you are in the Watcher's field, with ten lamps to light and something th
 1. Install **Unity 6000.7.1f1** (Unity 6.7 LTS) in Unity Hub.
 2. **Add project from disk**, pick this folder and open it.
 3. The first open builds the scene by itself (`Assets/Scenes/Raft.unity`). Press **Play**.
-   If you built the scene before the Watcher's field was there, Unity offers to rebuild it.
+   If you built the scene when the game still began on a raft, Unity offers to rebuild it.
 
 | | Keyboard / mouse | Gamepad |
 |---|---|---|
-| Walk | WASD or arrows | Left stick |
+| Walk (not on the crate) | WASD or arrows | Left stick |
 | Look | Mouse | Right stick |
 | Jump | Space | A / Cross |
-| Take the map or the oars, sit down to row, stand up, open the chest, climb down, let go | E | X / Square |
+| Climb aboard, take the map or the oars, row, stand up, step ashore, open the chest, climb down, let go | E | X / Square |
 | While rowing | W/S row, A/D turn | Left stick |
 | Leaning over the open chest | S steps back | Left stick |
 | On the ladder | W up, S down | Left stick |
@@ -38,11 +39,12 @@ island: you are in the Watcher's field, with ten lamps to light and something th
 | For testing: speed up time 2x, 4x, 8x, back to normal | F1 (not in release builds) | |
 
 The boat starts as a speck on the horizon and takes about three and a half minutes to reach.
-The current holds the raft beside it until you take the oars. Fall overboard and you are put back on the raft.
+You cannot leave the crate before that. The current holds it beside the boat until you climb aboard.
+Fall overboard after that and you climb back into the boat.
 
 The map lies on the boat's rear bench. Taking it holds your gaze for about 13 seconds: you read it, then
-look up as the haze clears off the island. Rowing there takes a few minutes. The raft grounds on the
-beach and you can walk ashore. The chest is half buried in the sand right by the landing.
+look up as the haze clears off the island. Only then can you take the oars. Rowing there takes
+a few minutes. The boat grounds on the beach and you can step ashore. The chest is half buried in the sand right by the landing.
 
 Climbing through the shaft takes about 50 seconds. The daylight fades on the way down, and in the dark halfway
 the island is swapped for the field and the shaft and the player are turned upside down together, which cannot
@@ -54,18 +56,19 @@ The field is [Escape The Watcher](https://github.com/AleonSC/escape-the-watcher)
 same rules, map, creatures and sounds. Light all ten lamps and the door opens. The Scours come after the first
 lamp: they click to each other and come closer in jumps. Hold the flashlight on one within 9 m to drive it off.
 Being caught costs a lamp. The field has no edge: walk 500 m in a straight line and you are back. It takes about
-eight minutes, and after the ending you wake up on the raft.
+eight minutes, and after the ending you wake up on the crate.
 
 ## Tweak
 
 | What | Where |
 |---|---|
 | Wave size, sky colours | `Ocean` object |
-| How the raft and boat ride the waves | `Floater` on `Raft` and `Derelict Boat` |
-| Drift speed, rowing power, turning | `Raft Motion` on `Raft` |
-| Where the boat waits | Move `Derelict Boat` |
+| How the boat and the cargo ride the waves | `Floater` on `Old Boat`, `Player's Crate` and everything in `Cargo` |
+| Speed of the current | `Cargo` on `Cargo` |
+| Rowing power, turning | `Boat Motion` on `Old Boat` |
+| Where the boat waits | Move `Old Boat` |
 | Where the island is | Move `Island` (it is hidden until the map is read) |
-| Length of the map scene, zoom, haze | `Treasure Map` on `Derelict Boat > Hull > Map` |
+| Length of the map scene, zoom, haze | `Treasure Map` on `Old Boat > Hull > Map` |
 | Climbing speed, how long the shaft is | `Chute` on `Island > Chute` |
 | What is there by day, and what light falls down the hole | `Worlds` object |
 | Field of view in the field, how loud it is | `Watcher World` and `Watcher Sound` on `Watcher's Field` |
@@ -85,7 +88,7 @@ files are the finished models.
 
 ```
 pip install bpy==5.3.1 numpy pillow
-python Blender/build_raft.py
+python Blender/build_cargo.py   # the crate you start on and the rest of the cargo
 python Blender/build_boat.py    # boat and oars
 python Blender/build_island.py  # island, plants
 python Blender/build_map.py     # map, drawn from the island's real coastline

@@ -4,47 +4,57 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// Simple first-person controller that is carried along by whatever it stands on.
 /// WASD / left stick to walk, mouse / right stick to look, Space / A to jump,
-/// Esc to free the mouse. Get out of your depth and you are put back on the raft.
+/// Esc to free the mouse. Starts out sitting on a crate adrift, where there is nowhere to walk to.
+/// Get out of your depth and you are put back in the boat.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public class FirstPersonController : MonoBehaviour
 {
     [SerializeField] Transform view;
-    [SerializeField] Transform raft;
     [SerializeField] OceanSurface ocean;
+
+    [Header("At the start")]
+    [Tooltip("What the player is adrift on.")]
+    [SerializeField] Transform crate;
+    [Tooltip("Where the player sits on it.")]
+    [SerializeField] Vector3 perch = new Vector3(0f, 0.24f, -0.25f);
 
     [Header("Movement")]
     [SerializeField] float walkSpeed = 2.4f;
     [SerializeField] float acceleration = 14f;
     [SerializeField] float jumpHeight = 0.6f;
     [SerializeField] float gravity = 14f;
-    [Tooltip("Height of the eyes above the deck when sitting down.")]
+    [Tooltip("Height of the eyes above the feet when sitting down.")]
     [SerializeField] float sittingEyeHeight = 0.95f;
 
     [Header("Looking")]
     [SerializeField] float mouseSensitivity = 0.09f;
     [SerializeField] float stickSpeed = 150f;
     [SerializeField, Range(0f, 90f)] float maxPitch = 85f;
-    [Tooltip("How much of the deck's rocking the camera feels. Lower it if you get seasick.")]
+    [Tooltip("How much of the boat's rocking the camera feels. Lower it if you get seasick.")]
     [SerializeField, Range(0f, 1f)] float rocking = 0.4f;
 
     [Header("Overboard")]
     [Tooltip("How deep your feet can go under water before you are put back.")]
     [SerializeField] float overboardDepth = 0.75f;
+    [Tooltip("Where that is: the boat, and the spot in it.")]
+    [SerializeField] Transform boat;
+    [SerializeField] Vector3 aboard = new Vector3(-0.1f, 0.15f, -1f);
 
     CharacterController body;
     InputAction move, look, lookStick, jump;
-    Transform platform;         // what carries the player: the raft, the boat, or nothing when ashore
+    Transform platform;         // what carries the player: the crate, the boat, or nothing when ashore
     bool landed;
     Transform landedOn;
     Vector3 localPosition;      // where, in the platform's own space
-    Vector3 deckSpawn;
     float platformYaw, yaw, pitch;
     Vector3 lean = Vector3.up;
     Vector3 walk;
     float fall;
     bool held, facingBow, carried;
-    Vector3 hold;               // where the feet are kept, in the platform's own space
+    Vector3 hold;               // where the feet are kept or climb to, in the platform's own space
+    Vector3 climbFrom;
+    float climbed = 1f, climbSeconds, climbArc;
     float standingEyeHeight, eyeHeight;
 
     /// <summary>What the player is asking for with the movement keys.</summary>
@@ -66,6 +76,9 @@ public class FirstPersonController : MonoBehaviour
 
     /// <summary>How the player's own world is turned in the real one. Only <see cref="Chute"/> turns it over.</summary>
     public Quaternion Turned { get; set; } = Quaternion.identity;
+
+    /// <summary>What the player is on: the crate, the boat, or nothing on solid ground.</summary>
+    public Transform Platform => platform;
 
     /// <summary>While set, something else moves the player, with <see cref="Place"/>.</summary>
     public bool Carried
@@ -103,13 +116,11 @@ public class FirstPersonController : MonoBehaviour
     {
         body = GetComponent<CharacterController>();
 
-        // Done here rather than in Start: by then the raft has already moved onto the waves.
-        if (ocean == null) ocean = FindAnyObjectByType<OceanSurface>();   // scenes from before this field existed
-        platform = raft;
-        localPosition = deckSpawn = raft.InverseTransformPoint(transform.position);
-        platformYaw = raft.eulerAngles.y;
         yaw = transform.eulerAngles.y;
         standingEyeHeight = eyeHeight = view.localPosition.y;
+        Sit(crate, perch, false);
+        localPosition = perch;
+        view.localPosition = new Vector3(0f, eyeHeight, 0f);
 
         move = new InputAction("Move", InputActionType.Value);
         move.AddCompositeBinding("2DVector")
@@ -152,11 +163,25 @@ public class FirstPersonController : MonoBehaviour
 
     void Start() => LockCursor(true);
 
-    /// <summary>Sit down at a spot on the raft, facing forward. Movement keys no longer walk.</summary>
-    public void Sit(Vector3 spotOnRaft)
+    /// <summary>Sit down at a spot on something, and face the way it does if asked to. Movement keys no longer walk.</summary>
+    public void Sit(Transform on, Vector3 feet, bool faceBow)
     {
-        KeepAt(raft, spotOnRaft, sittingEyeHeight);
-        facingBow = true;
+        KeepAt(on, feet, sittingEyeHeight);
+        facingBow = faceBow;
+    }
+
+    /// <summary>
+    /// Climb over to a spot on something, or on solid ground (nothing), whatever is in between. The player
+    /// can look around on the way, and walk from there.
+    /// </summary>
+    public void Climb(Transform onto, Vector3 feet, float seconds, float arc)
+    {
+        KeepAt(onto, feet, standingEyeHeight);
+        facingBow = false;
+        climbFrom = onto != null ? localPosition : transform.position;
+        climbed = 0f;
+        climbSeconds = seconds;
+        climbArc = arc;
     }
 
     /// <summary>
@@ -172,6 +197,7 @@ public class FirstPersonController : MonoBehaviour
     {
         if (platform != on) StepOnto(on);
         hold = feet;
+        climbed = 1f;
         eyeHeight = eyesAbove;
         held = true;
         walk = Vector3.zero;
@@ -191,7 +217,8 @@ public class FirstPersonController : MonoBehaviour
         if (carried) return;
         RidePlatform();
         Look();
-        if (held) SlideToHold();
+        if (climbed < 1f) ClimbOver();
+        else if (held) SlideToHold();
         else Walk();
 
         float blend = 1f - Mathf.Exp(-9f * Time.deltaTime);
@@ -227,6 +254,20 @@ public class FirstPersonController : MonoBehaviour
         facingBow = Mathf.Abs(Mathf.DeltaAngle(yaw, platformYaw)) > 0.5f;
     }
 
+    void ClimbOver()
+    {
+        climbed = Mathf.Min(1f, climbed + Time.deltaTime / climbSeconds);
+        float t = Mathf.SmoothStep(0f, 1f, climbed);
+        Vector3 spot = Vector3.Lerp(climbFrom, hold, t) + Vector3.up * (climbArc * 4f * t * (1f - t));
+        if (platform != null) localPosition = spot;
+        else
+        {
+            transform.position = spot;
+            Physics.SyncTransforms();
+        }
+        if (climbed >= 1f) held = false;
+    }
+
     void Look()
     {
         if (!Directed)
@@ -255,16 +296,16 @@ public class FirstPersonController : MonoBehaviour
         StepOnto(landed ? landedOn : platform);     // in the air, keep moving with the last one
 
         Vector3 feet = transform.position;
-        if (feet.y < ocean.Height(feet.x, feet.z) - overboardDepth) ClimbAboard();
+        if (feet.y < ocean.Height(feet.x, feet.z) - overboardDepth) ClimbBackIn();
     }
 
-    void ClimbAboard()
+    void ClimbBackIn()
     {
         walk = Vector3.zero;
         fall = 0f;
-        platform = raft;
-        platformYaw = raft.eulerAngles.y;
-        localPosition = deckSpawn + Vector3.up * 0.1f;
+        platform = boat;
+        platformYaw = boat.eulerAngles.y;
+        localPosition = aboard + Vector3.up * 0.1f;
         RidePlatform();
     }
 

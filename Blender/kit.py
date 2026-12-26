@@ -16,6 +16,7 @@ import numpy as np
 from mathutils import Vector, noise
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+AGE = 0.0                               # 1 = out in the weather for many years. Set before finish().
 PLANK, LOG, ROPE, NAIL, PAINT, CLOTH, LEAF, BARK, STONE, OAK, IRON, GLOW = (float(k) for k in range(12))
 
 
@@ -294,6 +295,14 @@ def make_material(ob):
     wood = N.mix(1.0, wood, N.vec(value, value, value), "MULTIPLY")
     wood_h = m("SUBTRACT", m("ADD", m("MULTIPLY", fibre, 0.45), m("MULTIPLY", ring, -0.22)),
                m("ADD", m("MULTIPLY", crack, 1.5), m("MULTIPLY", knot, 0.2)))
+    if AGE:
+        # Bleached to silver, with the soft wood washed out from between the rings, and black where water stood.
+        silver = N.mix(N.smooth(grain, 0.25, 0.80), (0.330, 0.312, 0.280, 1), (0.105, 0.094, 0.080, 1))
+        wood = N.mix(m("MULTIPLY", AGE, N.smooth(streak, 0.25, 0.60, 0.55, 0.92)), wood, silver)
+        rot = N.smooth(N.noise(N.vec(m("MULTIPLY", x, 0.9), m("MULTIPLY", y, 7), m("MULTIPLY", z, 7)), 4, 0.6), 0.53, 0.68)
+        wood = N.mix(m("MULTIPLY", rot, 0.72 * AGE), wood, (0.030, 0.025, 0.019, 1))
+        wood = N.mix(m("MULTIPLY", crack, 0.9), wood, (0.012, 0.009, 0.007, 1))
+        wood_h = m("ADD", wood_h, m("ADD", m("MULTIPLY", streak, 0.9 * AGE), m("MULTIPLY", rot, -0.5 * AGE)))
 
     # --- rope: x counts twists, y is the turn around the rope ---
     strand = m("ABSOLUTE", m("SINE", m("MULTIPLY", m("ADD", m("MULTIPLY", g[0], 3.0), g[1]), math.pi)))
@@ -308,12 +317,18 @@ def make_material(ob):
     # --- old paint flaking off the wood; red-brown below the waterline ---
     flake = m("ADD", m("MULTIPLY", N.noise(N.vec(m("MULTIPLY", x, 3.2), m("MULTIPLY", y, 22), m("MULTIPLY", z, 22)), 4, 0.62), 0.62),
               m("MULTIPLY", N.noise(N.vec(m("MULTIPLY", x, 0.7), m("MULTIPLY", y, 3), m("MULTIPLY", z, 3)), 2), 0.38))
-    coat = N.smooth(flake, 0.468, 0.492)
+    coat = N.smooth(flake, 0.468 + 0.030 * AGE, 0.492 + 0.030 * AGE)
     fade = N.noise(N.vec(m("MULTIPLY", x, 1.6), m("MULTIPLY", y, 9), tint), 3)
     top = N.mix(m("GREATER_THAN", tone, 0.5), (0.065, 0.190, 0.215, 1), (0.560, 0.500, 0.385, 1))
     top = N.mix(m("MULTIPLY", fade, 0.55), top, (0.330, 0.375, 0.355, 1))
     coat_color = N.mix(N.smooth(height_z, 0.035, 0.050, 1.0, 0.0), top, (0.170, 0.038, 0.026, 1))
     grime = m("MULTIPLY", N.smooth(blotch, 0.48, 0.72), 0.5)
+    if AGE:
+        # Chalky, with dirt that rain has washed down it.
+        coat_color = N.mix(0.42 * AGE, coat_color, (0.300, 0.300, 0.270, 1))
+        place = split(pos)
+        drip = N.noise(N.vec(m("MULTIPLY", place[0], 24), m("MULTIPLY", place[1], 24), m("MULTIPLY", place[2], 1.6)), 3)
+        grime = m("MAXIMUM", grime, m("MULTIPLY", N.smooth(drip, 0.48, 0.66), 0.62 * AGE))
     coat_color = N.mix(grime, coat_color, (0.060, 0.050, 0.038, 1))
     painted = N.mix(coat, N.mix(0.45, wood, (0.075, 0.062, 0.050, 1)), coat_color)
     paint_h = m("ADD", m("MULTIPLY", coat, 0.9), m("MULTIPLY", wood_h, m("SUBTRACT", 1.0, m("MULTIPLY", coat, 0.75))))

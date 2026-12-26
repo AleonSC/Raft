@@ -12,7 +12,7 @@ Shader "Raft/Ocean"
     }
     SubShader
     {
-        // Drawn just before transparents: it needs the depth and colour of the raft behind it.
+        // Drawn just before transparents: it needs the depth and colour of what is behind it.
         Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Transparent" "Queue" = "Transparent-100" "IgnoreProjector" = "True" }
 
         Pass
@@ -44,6 +44,7 @@ Shader "Raft/Ocean"
             CBUFFER_END
 
             float4 _OceanHole;      // xy = where, z = how wide: no water in the shaft under the chest
+            float4x4 _OceanBoat;    // from the world to the hull of the boat: no water in there either
 
             TEXTURE2D(_RippleMap);  SAMPLER(sampler_RippleMap);
             TEXTURE2D(_NoiseMap);   SAMPLER(sampler_NoiseMap);
@@ -93,6 +94,8 @@ Shader "Raft/Ocean"
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 clip(distance(input.positionWS.xz, _OceanHole.xy) - _OceanHole.z);
+                float4 inHull = mul(_OceanBoat, float4(input.positionWS, 1.0));
+                clip(inHull.w * InsideHull(inHull.xyz) > 0.5 ? -1.0 : 1.0);
 
                 float2 xz = input.restXZ;
                 float t = _RaftTime.x;

@@ -26,11 +26,14 @@ static partial class RaftSceneBuilder
     const string MapModel = Art + "Map/Map.fbx";
     const string ChestModel = Art + "Chest/Chest.fbx";
     const string ChuteModel = Art + "Chute/ChutePiece.fbx";
-    const string Newest = "Assets/Raft/Scripts/Worlds.cs"; // a scene without it is out of date
-    const string KeepSceneKey = "Raft.KeepSceneWithoutWatcher";
+    const string CargoArt = Art + "Cargo/";
+    const string Newest = "Assets/Raft/Scripts/Cargo.cs"; // a scene without it is out of date
+    const string KeepSceneKey = "Raft.KeepSceneWithoutCargo";
 
-    // Top of the planks, measured from the waterline. Printed by Blender/build_raft.py.
-    const float DeckHeight = 0.36f;
+    static readonly Vector3 BoatSpot = new Vector3(-32f, 0f, 150f);     // the player starts at the origin
+    const float BoatCourse = 25f, IslandBearing = 110f, IslandDistance = 300f;
+    // How much higher the boat floats than Blender/build_boat.py has it: it is empty.
+    const float BoatRide = 0.15f;
 
     static RaftSceneBuilder() => EditorApplication.update += BuildWhenReady;
 
@@ -50,7 +53,8 @@ static partial class RaftSceneBuilder
     static void OfferUpdate()
     {
         if (EditorUtility.DisplayDialog("Raft: new content",
-                "Your scene was made before the ladder led to the Watcher's field.\n\n" +
+                "Your scene still has the wooden raft. The game now starts on a crate adrift among the cargo, " +
+                "and does not work with that scene.\n\n" +
                 "Rebuild it now? This replaces " + ScenePath + ", including any changes you made to it.",
                 "Rebuild", "Keep my scene"))
             Build();
@@ -75,7 +79,7 @@ static partial class RaftSceneBuilder
 
         ConfigurePipeline();
 
-        Material wood = CreateBakedMaterial("Raft", "Raft");
+        Material crates = CreateBakedMaterial("Cargo", "Cargo");
         Material wreck = CreateBakedMaterial("Boat", "Boat");
         var noise = Load<Texture2D>(Art + "Water/WaterNoise.png");
         Material water = CreateMaterial("Ocean", Load<Shader>(Shaders + "Ocean.shader"));
@@ -90,14 +94,17 @@ static partial class RaftSceneBuilder
         SetUpEnvironment(sky, sun);
         OceanSurface ocean = CreateOcean(water);
         Floater boat = CreateBoat(wreck, ocean);
-        Transform raft = CreateRaft(wood, ocean, boat);
-        CreateOars(wreck, raft, boat);
-        Transform player = CreatePlayer(raft, ocean);
+        Floater crate = CreateFloater("Player's Crate", "BigCrate", crates, ocean, new Vector2(0.65f, 0.95f), 0.15f);
+        Transform player = CreatePlayer(crate.transform, boat.transform, ocean);
+        var controller = player.GetComponent<FirstPersonController>();
+        GameObject cargo = CreateCargo(crates, ocean, crate, boat, controller);
+        CreateBoarding(boat, controller);
         var eyes = player.GetComponentInChildren<Camera>();
         var worlds = new GameObject("Worlds").AddComponent<Worlds>();
-        Transform island = CreateIsland(ocean, raft, boat, worlds);
+        Transform island = CreateIsland(ocean, boat, worlds);
+        CreateOars(wreck, boat, island);
         CreateMap(boat, eyes, island);
-        CreateField(worlds, ocean, sun, new[] { island.gameObject, raft.gameObject, boat.gameObject }, eyes,
+        CreateField(worlds, ocean, sun, new[] { island.gameObject, cargo, boat.gameObject }, eyes,
             island.GetComponentInChildren<Chute>(true));
         SetField(ocean, "sun", sun);
         SetField(ocean, "viewer", player);
@@ -127,7 +134,7 @@ static partial class RaftSceneBuilder
             GraphicsSettings.defaultRenderPipeline = pipeline;
         }
 
-        // The water needs to see the raft behind it to look see-through.
+        // The water needs to see what is behind it to look see-through.
         pipeline.supportsCameraDepthTexture = true;
         pipeline.supportsCameraOpaqueTexture = true;
         pipeline.supportsHDR = true;
@@ -231,31 +238,33 @@ static partial class RaftSceneBuilder
 
     static Floater CreateBoat(Material wreck, OceanSurface ocean)
     {
-        var boat = new GameObject("Derelict Boat");
+        var boat = new GameObject("Old Boat");
         // Dead ahead, just far enough to start as a speck on the horizon.
-        boat.transform.SetPositionAndRotation(new Vector3(-32f, 0f, 150f), Quaternion.Euler(0f, 25f, 0f));
+        boat.transform.SetPositionAndRotation(BoatSpot, Quaternion.Euler(0f, BoatCourse, 0f));
         boat.AddComponent<Rigidbody>().isKinematic = true;
         var floater = boat.AddComponent<Floater>();
         SetField(floater, "ocean", ocean);
         SetField(floater, "halfSize", new Vector2(0.9f, 2.4f));
-        SetField(floater, "heaviness", 0.3f);
+        SetField(floater, "heaviness", 0.16f);
+        SetField(floater, "yawSway", 2f);
 
-        // Half flooded: down by the stern and leaning towards the side the raft arrives on.
+        // It has warped over the years: a little down by the stern, and leaning towards the side the crate arrives on.
         var hull = new GameObject("Hull").transform;
         hull.SetParent(boat.transform, false);
-        hull.SetLocalPositionAndRotation(new Vector3(0f, -0.02f, 0f), Quaternion.Euler(-2.5f, 0f, -6f));
+        hull.SetLocalPositionAndRotation(BoatRide * Vector3.up, Quaternion.Euler(-0.8f, 0f, -2f));
         PlaceModel(BoatModel, wreck, hull);
         PlaceShape(Art + "Boat/BoatCollider.fbx", hull);
+        SetField(boat.AddComponent<BoatMotion>(), "hull", hull);
         return floater;
     }
 
-    static Transform CreateIsland(OceanSurface ocean, Transform raft, Floater boat, Worlds worlds)
+    static Transform CreateIsland(OceanSurface ocean, Floater boat, Worlds worlds)
     {
-        // Straight out from the wreck's open side, clear of the mast and ropes, with the bay facing it.
+        // Straight out from the boat's open side, clear of the mast and ropes, with the bay facing it.
         // That way is up on the map.
-        Quaternion bearing = Quaternion.Euler(0f, 110f, 0f);
+        Quaternion bearing = Quaternion.Euler(0f, IslandBearing, 0f);
         var island = new GameObject("Island").transform;
-        island.SetPositionAndRotation(boat.transform.position + bearing * Vector3.forward * 300f, bearing);
+        island.SetPositionAndRotation(IslandSpot, bearing);
 
         Material ground = CreateBakedMaterial("Island", "Island");
         // Close-up grain, repeated every 2.5 m over the 216 x 176 m the main textures cover.
@@ -274,7 +283,7 @@ static partial class RaftSceneBuilder
         shore.sharedMesh = surface.sharedMesh;
         CreateChest(island, ground, worlds);
 
-        SetField(raft.GetComponent<RaftMotion>(), "shore", shore);
+        SetField(boat.GetComponent<BoatMotion>(), "shore", shore);
         SetField(ocean, "island", island);
         island.gameObject.SetActive(false);                 // until the map has been read
         return island;
@@ -354,31 +363,45 @@ static partial class RaftSceneBuilder
         }
     }
 
-    static void CreateOars(Material wreck, Transform raft, Floater boat)
+    static void CreateOars(Material wreck, Floater boat, Transform island)
     {
-        // On the raft, hidden until they have been picked up.
-        var onRaft = new GameObject("Oars");
-        onRaft.transform.SetParent(raft, false);
-        AddReach(onRaft, new Vector3(0f, 0.75f, 0f), new Vector3(2.4f, 0.8f, 0.9f));
-        Transform left = PlaceModel(OarModel, wreck, onRaft.transform).transform;
-        Transform right = PlaceModel(OarModel, wreck, onRaft.transform).transform;
-        left.SetLocalPositionAndRotation(new Vector3(-2.06f, 0.44f, 0f), Quaternion.Euler(0f, 180f, 0f));
-        right.localPosition = new Vector3(2.06f, 0.44f, 0f);
-        var oars = onRaft.AddComponent<Oars>();
-        SetField(oars, "raft", raft.GetComponent<RaftMotion>());
+        // Between their pegs, hidden until they have been picked up. The player sits behind them on the stern bench.
+        Transform hull = boat.transform.Find("Hull");
+        var ready = new GameObject("Oars");
+        ready.transform.SetParent(hull, false);
+        AddReach(ready, new Vector3(0f, 0.45f, -1.65f), new Vector3(2.2f, 0.5f, 1.4f));
+        Transform left = PlaceModel(OarModel, wreck, ready.transform).transform;
+        Transform right = PlaceModel(OarModel, wreck, ready.transform).transform;
+        left.SetLocalPositionAndRotation(new Vector3(-1.03f, 0.605f, -1.303f), Quaternion.Euler(0f, 180f, 0f));
+        right.localPosition = new Vector3(1.03f, 0.605f, -1.303f);
+        var oars = ready.AddComponent<Oars>();
+        SetField(oars, "boat", boat.GetComponent<BoatMotion>());
         SetField(oars, "leftOar", left);
         SetField(oars, "rightOar", right);
-        onRaft.SetActive(false);
+        ready.SetActive(false);
 
-        // In the boat, lying across the benches on the side nearest the raft.
-        var inBoat = new GameObject("Oars to take");
-        inBoat.transform.SetParent(boat.transform.Find("Hull"), false);
-        AddReach(inBoat, new Vector3(0.4f, 0.35f, -0.95f), new Vector3(0.6f, 0.4f, 3.3f));
-        PlaceModel(OarModel, wreck, inBoat.transform).transform.SetLocalPositionAndRotation(
-            new Vector3(0.33f, 0.325f, -1.0f), Quaternion.Euler(0f, -88f, 0f));
-        PlaceModel(OarModel, wreck, inBoat.transform).transform.SetLocalPositionAndRotation(
-            new Vector3(0.50f, 0.325f, -0.93f), Quaternion.Euler(0f, -93f, 0f));
-        SetField(inBoat.AddComponent<OarPickup>(), "oars", oars);
+        // Until then they lie across the benches.
+        var lying = new GameObject("Oars to take");
+        lying.transform.SetParent(hull, false);
+        AddReach(lying, new Vector3(0.4f, 0.35f, -0.95f), new Vector3(0.6f, 0.4f, 3.3f));
+        PlaceModel(OarModel, wreck, lying.transform).transform.SetLocalPositionAndRotation(
+            new Vector3(0.30f, 0.325f, -1.75f), Quaternion.Euler(0f, -88f, 0f));
+        PlaceModel(OarModel, wreck, lying.transform).transform.SetLocalPositionAndRotation(
+            new Vector3(0.54f, 0.325f, -1.68f), Quaternion.Euler(0f, -93f, 0f));
+        var pickup = lying.AddComponent<OarPickup>();
+        SetField(pickup, "oars", oars);
+        SetField(pickup, "island", island.gameObject);
+    }
+
+    /// <summary>Lets the player climb into the boat from outside. In front of everything that is in it.</summary>
+    static void CreateBoarding(Floater boat, FirstPersonController player)
+    {
+        var outside = new GameObject("Way aboard");
+        outside.transform.SetParent(boat.transform, false);
+        AddReach(outside, new Vector3(0f, 0.75f, 0f), new Vector3(2.5f, 1.5f, 6.6f));
+        var boarding = outside.AddComponent<Boarding>();
+        SetField(boarding, "player", player);
+        SetField(boarding, "boat", boat.transform);
     }
 
     static void AddReach(GameObject owner, Vector3 center, Vector3 size) =>
@@ -393,20 +416,88 @@ static partial class RaftSceneBuilder
         return model;
     }
 
-    static Transform CreateRaft(Material wood, OceanSurface ocean, Floater boat)
+    static Floater CreateFloater(string name, string model, Material material, OceanSurface ocean, Vector2 halfSize, float heaviness)
     {
-        var raft = new GameObject("Raft");
-        raft.AddComponent<Rigidbody>().isKinematic = true;
-        SetField(raft.AddComponent<Floater>(), "ocean", ocean);
-        SetField(raft.AddComponent<RaftMotion>(), "boat", boat);
-        PlaceModel(Art + "Raft/Raft.fbx", wood, raft.transform);
+        var thing = new GameObject(name);
+        PlaceModel(CargoArt + model + ".fbx", material, thing.transform);
+        var floater = thing.AddComponent<Floater>();
+        SetField(floater, "ocean", ocean);
+        SetField(floater, "halfSize", halfSize);
+        SetField(floater, "heaviness", heaviness);
+        return floater;
+    }
 
-        // Logs, deck, and the two lashed cross-beams.
-        AddBox(raft, new Vector3(0f, 0.08f, 0f), new Vector3(3.95f, 0.47f, 5.6f));
-        AddBox(raft, new Vector3(0f, DeckHeight - 0.1f, 0f), new Vector3(4.05f, 0.2f, 4.5f));
-        AddBox(raft, new Vector3(0f, 0.37f, 2.47f), new Vector3(4.2f, 0.2f, 0.18f));
-        AddBox(raft, new Vector3(0f, 0.37f, -2.47f), new Vector3(4.2f, 0.2f, 0.18f));
-        return raft.transform;
+    static Vector3 IslandSpot => BoatSpot + Quaternion.Euler(0f, IslandBearing, 0f) * Vector3.forward * IslandDistance;
+
+    /// <summary>
+    /// Scatters cargo so that there is some on all sides, near and far, the whole way to the boat. Each piece is
+    /// put somewhere around the player at some moment of the journey, and then moved back to where it has to
+    /// start to get there.
+    /// </summary>
+    static GameObject CreateCargo(Material material, OceanSurface ocean, Floater crate, Floater boat, FirstPersonController player)
+    {
+        const int Count = 84;
+        const float Nearest = 9f, Farthest = 175f, FromBoat = 13f, FromIsland = 130f;
+        const int Moments = 40;
+        string[] kinds = { "Crate", "Barrel", "LongCrate", "Crate", "Bale", "Pallet", "Barrel", "BigCrate", "Crate", "Plank" };
+
+        var root = new GameObject("Cargo");
+        crate.transform.SetParent(root.transform, true);
+        var random = new System.Random(4);
+        float Between(float a, float b) => Mathf.Lerp(a, b, (float)random.NextDouble());
+
+        var pieces = new Floater[Count];
+        var paces = new float[Count];
+        for (int i = 0; i < Count; i++)
+        {
+            string kind = kinds[i % kinds.Length];
+            bool light = kind == "Pallet" || kind == "Plank";
+            Vector3 start;
+            float pace;
+            do
+            {
+                pace = Between(0.35f, 0.85f);
+                // Spread evenly over the journey and the compass, whatever the dice say.
+                float when = (i * 0.381966f + Between(0f, 0.15f)) % 1f;
+                float reach = Mathf.Lerp(Nearest, Farthest, Mathf.Pow(Between(0f, 1f), 0.85f));
+                Vector3 around = Quaternion.Euler(0f, 137.5f * i + 90f * when + Between(-25f, 25f), 0f) * Vector3.forward * reach;
+                start = BoatSpot * when + around - BoatSpot * (when * pace);
+            }
+            while (!Clear(start, pace));
+
+            float size = kind == "BigCrate" ? Between(0.8f, 1f) : Between(0.85f, 1.25f);
+            Floater piece = CreateFloater($"{kind} {i}", kind, material, ocean, size * new Vector2(0.45f, 0.5f), light ? 0.06f : 0.14f);
+            SetField(piece, "yawSway", Between(6f, 16f));
+            piece.transform.SetParent(root.transform, false);
+            piece.transform.SetPositionAndRotation(start, Quaternion.Euler(0f, Between(0f, 360f), 0f));
+            Transform model = piece.transform.GetChild(0);
+            float tilt = light ? 2f : kind == "BigCrate" ? 6f : 11f;
+            model.localScale = size * Vector3.one;
+            model.SetLocalPositionAndRotation((light ? 0f : Between(-0.10f, 0.05f)) * Vector3.up,
+                Quaternion.Euler(Between(-tilt, tilt), 0f, Between(-tilt, tilt)) * model.localRotation);
+            pieces[i] = piece;
+            paces[i] = pace;
+        }
+
+        var cargo = root.AddComponent<Cargo>();
+        SetField(cargo, "crate", crate);
+        SetField(cargo, "boat", boat);
+        SetField(cargo, "player", player);
+        SetField(cargo, "pieces", pieces);
+        SetField(cargo, "paces", paces);
+        return root;
+
+        // Never right beside the player, nor in the boat, nor where the island will be.
+        bool Clear(Vector3 start, float pace)
+        {
+            for (int k = 0; k <= Moments; k++)
+            {
+                Vector3 travelled = BoatSpot * ((float)k / Moments), spot = start + travelled * pace;
+                if ((spot - travelled).magnitude < Nearest || (spot - BoatSpot).magnitude < FromBoat ||
+                    (spot - IslandSpot).magnitude < FromIsland) return false;
+            }
+            return true;
+        }
     }
 
     static BoxCollider AddBox(GameObject owner, Vector3 center, Vector3 size)
@@ -417,17 +508,17 @@ static partial class RaftSceneBuilder
         return box;
     }
 
-    static Transform CreatePlayer(Transform raft, OceanSurface ocean)
+    static Transform CreatePlayer(Transform crate, Transform boat, OceanSurface ocean)
     {
         var player = new GameObject("Player");
-        player.transform.position = new Vector3(0f, DeckHeight + 0.03f, -1.2f);
+        player.transform.position = crate.position;
 
         var body = player.AddComponent<CharacterController>();
         body.height = 1.8f;
         body.radius = 0.3f;
         body.center = new Vector3(0f, 0.9f, 0f);
         body.skinWidth = 0.03f;
-        body.stepOffset = 0.3f;
+        body.stepOffset = 0.35f;         // onto the benches of the boat
 
         var view = new GameObject("Camera") { tag = "MainCamera" };
         view.transform.SetParent(player.transform, false);
@@ -441,8 +532,9 @@ static partial class RaftSceneBuilder
 
         var controller = player.AddComponent<FirstPersonController>();
         SetField(controller, "view", view.transform);
-        SetField(controller, "raft", raft);
         SetField(controller, "ocean", ocean);
+        SetField(controller, "crate", crate);
+        SetField(controller, "boat", boat);
         SetField(player.AddComponent<PlayerInteraction>(), "view", view.transform);
         return player.transform;
     }

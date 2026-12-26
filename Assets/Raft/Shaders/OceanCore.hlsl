@@ -55,7 +55,7 @@ float OceanShelter(float2 xz)
 }
 
 // Sum of Gerstner waves. The same sum is evaluated in OceanSurface.Displacement so
-// that the raft sits exactly on the water that is drawn.
+// that things float exactly on the water that is drawn.
 float3 OceanDisplacement(float2 xz)
 {
     float3 offset = 0.0;
@@ -88,6 +88,27 @@ float4 OceanSlope(float2 xz, float footprint)
         lost += 0.5 * steep * steep * (1.0 - fade * fade);
     }
     return float4(slope / max(1.0 - squeeze, 0.2), squeeze, lost);
+}
+
+// ---------------------------------------------------------------- boat
+
+// 1 between the planks of the boat, 0 outside. Same shape as hull() in Blender/build_boat.py, but out to the
+// middle of the overlapping planks, so that they hide the edge. x = right, y = up, z = towards the bow.
+float InsideHull(float3 p)
+{
+    p = float3(max(abs(p.x) - 0.015, 0.0), p.y + 0.02, p.z);
+    float t = (p.z + 2.95) / 6.1;                       // 0 = stern, 1 = bow
+    float aft = saturate((0.42 - t) / 0.42), fore = saturate((t - 0.42) / 0.58);
+    float breadth = 1.05 * (1.0 - 0.22 * aft * aft - pow(fore, 2.4));
+
+    float low = saturate((0.45 - t) / 0.45), high = saturate((t - 0.45) / 0.55);
+    float rail = 0.50 + 0.10 * low * low + 0.48 * high * high;
+    float back = saturate((0.40 - t) / 0.40);
+    float keel = -0.34 + 0.10 * back * back + 0.85 * pow(saturate((t - 0.72) / 0.28), 2.6);
+
+    float r = sqrt(saturate((p.y - keel) / (rail - keel)));
+    float width = r * (0.4981 + r * (3.9403 + r * (-7.8758 + r * (6.7303 - 2.2949 * r))));
+    return t > 0.0 && t < 1.0 && p.y > keel && p.x < breadth * width ? 1.0 : 0.0;
 }
 
 // ---------------------------------------------------------------- shading

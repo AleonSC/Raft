@@ -2,7 +2,7 @@ using System.Collections;
 using UnityEngine;
 
 /// <summary>
-/// The map lying in the derelict boat. Taking it takes over the player's gaze: the map comes up to
+/// The map lying in the old boat. Taking it takes over the player's gaze: the map comes up to
 /// their eyes, then they look up at the horizon, where the haze clears off the island it shows.
 /// </summary>
 public class TreasureMap : Interactable

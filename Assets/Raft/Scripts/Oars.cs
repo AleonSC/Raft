@@ -1,16 +1,18 @@
 using UnityEngine;
 
 /// <summary>
-/// The pair of oars on the raft. Sit down at them to row: each oar pushes on its own side, so
-/// working them against each other turns the raft. Hidden until brought over from the boat.
+/// The pair of oars between their pegs on the boat. Sit down at them to row: each oar pushes on its own
+/// side, so working them against each other turns the boat. Hidden until they have been picked up.
 /// </summary>
 public class Oars : Interactable
 {
-    [SerializeField] RaftMotion raft;
+    [SerializeField] BoatMotion boat;
     [SerializeField] Transform leftOar;
     [SerializeField] Transform rightOar;
-    [Tooltip("Where the player sits, on the raft.")]
-    [SerializeField] Vector3 seat = new Vector3(0f, 0.39f, -1f);
+    [Tooltip("Where the player sits, in the boat.")]
+    [SerializeField] Vector3 seat = new Vector3(0f, 0.27f, -2.1f);
+    [Tooltip("Where the player stands up again.")]
+    [SerializeField] Vector3 standing = new Vector3(-0.1f, 0.15f, -1f);
 
     [Header("Stroke")]
     [Tooltip("Seconds for one full stroke.")]
@@ -19,8 +21,9 @@ public class Oars : Interactable
     [SerializeField] float swing = 28f;
 
     // How far the blade points down, in degrees: left alone, swinging back through the air, pushing.
-    const float Resting = 11f, Raised = 3f, Dipped = 23f;
+    const float Resting = 14f, Raised = 10f, Dipped = 24f;
     const float HelpSeconds = 10f;
+    const float LookForBeach = 0.4f;    // seconds between one look and the next
 
     struct Oar
     {
@@ -28,27 +31,24 @@ public class Oars : Interactable
         public float phase;     // degrees; the blade is in the water from 0 to 180
         public float ready;     // 0 = at rest, 1 = rowing
 
-        /// <summary>Push this oar gives the raft right now.</summary>
+        /// <summary>Push this oar gives the boat right now.</summary>
         public float Push => effort * Mathf.Max(0f, Mathf.Sin(phase * Mathf.Deg2Rad)) * ready;
     }
 
     Oar left, right;
     PlayerInteraction rower;
-    float satDownAt;
+    float satDownAt, nextLook;
+    bool canLand;
+    Vector3 landing;
 
     public override string Hint
     {
         get
         {
             if (rower == null) return "[E]  Row";
+            if (canLand) return "[E]  Step ashore";
             return Time.time - satDownAt < HelpSeconds ? "W / S  row      A / D  turn      [E]  stand up" : null;
         }
-    }
-
-    public void BringAboard()
-    {
-        gameObject.SetActive(true);
-        raft.CastOff();
     }
 
     public override void Use(PlayerInteraction player)
@@ -57,19 +57,26 @@ public class Oars : Interactable
         {
             rower = player;
             satDownAt = Time.time;
+            canLand = false;
             player.Busy = this;
-            player.Controller.Sit(seat);
+            player.Controller.Sit(boat.transform, seat, true);
+            return;
         }
-        else
-        {
-            rower.Busy = null;
-            rower.Controller.Stand();
-            rower = null;
-        }
+        FirstPersonController body = rower.Controller;
+        rower.Busy = null;
+        rower = null;
+        if (canLand) body.Climb(null, landing, 2.2f, 0.6f);
+        else body.Climb(boat.transform, standing, 0.8f, 0.15f);
     }
 
     void Update()
     {
+        if (rower != null && Time.time >= nextLook)
+        {
+            nextLook = Time.time + LookForBeach;
+            canLand = boat.FindLanding(out landing);
+        }
+
         Vector2 input = rower != null ? rower.Controller.MoveInput : Vector2.zero;
         Stroke(ref left, Mathf.Clamp(input.y + input.x, -1f, 1f));
         Stroke(ref right, Mathf.Clamp(input.y - input.x, -1f, 1f));
@@ -78,7 +85,7 @@ public class Oars : Interactable
         if (Mathf.Abs(left.effort - right.effort) < 0.05f)
             right.phase += Mathf.DeltaAngle(right.phase, left.phase) * Mathf.Min(1f, 2f * Time.deltaTime);
 
-        raft.Pull(left.Push, right.Push);
+        boat.Pull(left.Push, right.Push);
         leftOar.localRotation = Pose(left, 180f, 1f);
         rightOar.localRotation = Pose(right, 0f, -1f);
     }
