@@ -7,10 +7,10 @@ using UnityEngine.SceneManagement;
 /// <summary>
 /// The Watcher's field, at the other end of the shaft under the chest. While the player is in it, it moves
 /// them instead of <see cref="FirstPersonController"/>: it asks <see cref="WatcherGame"/> what happens, and
-/// lets <see cref="WatcherView"/>, <see cref="WatcherSound"/> and <see cref="WatcherScreen"/> show it.
+/// lets <see cref="WatcherView"/>, <see cref="SoundPlayer"/> and <see cref="WatcherScreen"/> show it.
 /// </summary>
 [DefaultExecutionOrder(10)]         // after the player has read the keys
-[RequireComponent(typeof(WatcherView), typeof(WatcherSound), typeof(WatcherScreen))]
+[RequireComponent(typeof(WatcherView), typeof(SoundPlayer), typeof(WatcherScreen))]
 public class WatcherWorld : Interactable
 {
     [Tooltip("Field.json, written by Blender/build_watcher.py.")]
@@ -34,7 +34,7 @@ public class WatcherWorld : Interactable
 
     WatcherGame game;
     WatcherView view;
-    WatcherSound sound;
+    SoundPlayer sound;
     WatcherScreen screen;
     InputAction run, light;
     PlayerInteraction player;
@@ -95,7 +95,7 @@ public class WatcherWorld : Interactable
     void Awake()
     {
         view = GetComponent<WatcherView>();
-        sound = GetComponent<WatcherSound>();
+        sound = GetComponent<SoundPlayer>();
         screen = GetComponent<WatcherScreen>();
         game = new WatcherGame(JsonUtility.FromJson<WatcherLayout>(layout.text), System.Environment.TickCount);
         Vector3 landing = Landing;

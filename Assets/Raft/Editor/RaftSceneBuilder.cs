@@ -26,8 +26,8 @@ static partial class RaftSceneBuilder
     const string MapModel = Art + "Map/Map.fbx";
     const string ChestModel = Art + "Chest/Chest.fbx";
     const string ChuteModel = Art + "Chute/ChutePiece.fbx";
-    const string Newest = "Assets/Raft/Scripts/Worlds.cs"; // a scene without it is out of date
-    const string KeepSceneKey = "Raft.KeepSceneWithoutWatcher";
+    const string Newest = "Assets/Raft/Scripts/RaftSound.cs"; // a scene without it is out of date
+    const string KeepSceneKey = "Raft.KeepSceneWithoutSound";
 
     // Top of the planks, measured from the waterline. Printed by Blender/build_raft.py.
     const float DeckHeight = 0.36f;
@@ -50,7 +50,7 @@ static partial class RaftSceneBuilder
     static void OfferUpdate()
     {
         if (EditorUtility.DisplayDialog("Raft: new content",
-                "Your scene was made before the ladder led to the Watcher's field.\n\n" +
+                "Your scene was made before the raft, the island and the shaft had sound.\n\n" +
                 "Rebuild it now? This replaces " + ScenePath + ", including any changes you made to it.",
                 "Rebuild", "Keep my scene"))
             Build();
@@ -99,6 +99,7 @@ static partial class RaftSceneBuilder
         CreateMap(boat, eyes, island);
         CreateField(worlds, ocean, sun, new[] { island.gameObject, raft.gameObject, boat.gameObject }, eyes,
             island.GetComponentInChildren<Chute>(true));
+        CreateSounds(eyes, raft, boat);
         SetField(ocean, "sun", sun);
         SetField(ocean, "viewer", player);
         CreatePostProcessing();
@@ -445,6 +446,15 @@ static partial class RaftSceneBuilder
         SetField(controller, "ocean", ocean);
         SetField(player.AddComponent<PlayerInteraction>(), "view", view.transform);
         return player.transform;
+    }
+
+    static void CreateSounds(Camera eyes, Transform raft, Floater boat)
+    {
+        var sound = new GameObject("Sounds").AddComponent<RaftSound>();      // brings its player with it
+        SetField(sound.GetComponent<SoundPlayer>(), "clips", LoadSounds(Art + "Sounds"));
+        SetField(sound, "ears", eyes.transform);
+        SetField(sound, "raft", raft);
+        SetField(sound, "boat", boat.transform);
     }
 
     // ---------------------------------------------------------------- helpers

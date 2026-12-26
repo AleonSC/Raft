@@ -19,7 +19,7 @@ island: you are in the Watcher's field, with ten lamps to light and something th
 1. Install **Unity 6000.7.1f1** (Unity 6.7 LTS) in Unity Hub.
 2. **Add project from disk**, pick this folder and open it.
 3. The first open builds the scene by itself (`Assets/Scenes/Raft.unity`). Press **Play**.
-   If you built the scene before the Watcher's field was there, Unity offers to rebuild it.
+   If you built the scene before there was sound by day, Unity offers to rebuild it.
 
 | | Keyboard / mouse | Gamepad |
 |---|---|---|
@@ -56,6 +56,10 @@ lamp: they click to each other and come closer in jumps. Hold the flashlight on 
 Being caught costs a lamp. The field has no edge: walk 500 m in a straight line and you are back. It takes about
 eight minutes, and after the ending you wake up on the raft.
 
+By day everything sounds dull, as if through a wall, and a little wrong: the sea breathes like a sleeper, steps on
+wood are answered from underneath, something far away sounds now and then, and somebody mutters in the closed
+chest. The tone in the shaft sinks for ever without getting lower.
+
 ## Tweak
 
 | What | Where |
@@ -68,7 +72,8 @@ eight minutes, and after the ending you wake up on the raft.
 | Length of the map scene, zoom, haze | `Treasure Map` on `Derelict Boat > Hull > Map` |
 | Climbing speed, how long the shaft is | `Chute` on `Island > Chute` |
 | What is there by day, and what light falls down the hole | `Worlds` object |
-| Field of view in the field, how loud it is | `Watcher World` and `Watcher Sound` on `Watcher's Field` |
+| How loud it is by day, how often something far away sounds | `Sound Player` and `Raft Sound` on `Sounds` |
+| Field of view in the field, how loud it is | `Watcher World` and `Sound Player` on `Watcher's Field` |
 | Rules of the field: battery, Scours, lamps | Top of `Assets/Raft/Scripts/Watcher/WatcherGame.cs` |
 | Colours of the field | `Assets/Raft/Materials/Watcher *.mat` |
 | Lamps, darkness in the shaft | `Assets/Raft/Materials/Chute.mat` |
@@ -93,4 +98,14 @@ python Blender/build_chest.py   # chest and the sand around it
 python Blender/build_chute.py   # shaft and ladder
 python Blender/build_watcher.py # everything in the Watcher's field, and where it stands
 python Blender/unity_meta.py    # after adding a texture or model: import settings for Unity
+```
+
+## Sounds
+
+Those of the day are made by script as well (those of the field come from Escape The Watcher). To change one, edit
+its function and run the script again; it needs `numpy` and `ffmpeg`.
+
+```
+python Blender/make_sounds.py        # all of them
+python Blender/make_sounds.py steps  # one group
 ```

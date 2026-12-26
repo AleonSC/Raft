@@ -15,6 +15,8 @@ public class TreasureChest : Interactable
     [SerializeField] float openAngle = 105f;
     [SerializeField] float openSeconds = 2.4f;
 
+    const float Freed = 0.3f, Landed = 0.75f;       // parts of openSeconds
+
     bool opening, opened;
 
     // Scenes from before there was a chute have nothing to look at.
@@ -28,6 +30,8 @@ public class TreasureChest : Interactable
         else StartCoroutine(Open(player));
     }
 
+    void Update() => RaftSound.KeepAt(transform.position, 1.2f, "murmur", opening || opened ? 0f : 0.45f, 0.6f);
+
     IEnumerator Open(PlayerInteraction player)
     {
         opening = true;
@@ -38,9 +42,16 @@ public class TreasureChest : Interactable
         chute.gameObject.SetActive(true);
         lidShape.enabled = false;
         Quaternion closed = lid.localRotation;
+        bool thudded = false;
+        RaftSound.PlayAt(lid.position, 3f, "hinge", 0.7f);
         for (float t = 0f; t < 1f; t += Time.deltaTime / openSeconds)
         {
             lid.localRotation = closed * Quaternion.Euler(Angle(t), 0f, 0f);
+            if (!thudded && t > Landed)
+            {
+                thudded = true;
+                RaftSound.PlayAt(lid.position, 3f, "lid", 1f);
+            }
 
             Vector3 gaze = lid.position - body.Eyes;
             float turn = Mathf.SmoothStep(0f, 1f, 2.5f * t);
@@ -59,7 +70,7 @@ public class TreasureChest : Interactable
     /// <summary>Sticks for a moment on rusty hinges, swings open and bounces once against them.</summary>
     float Angle(float t)
     {
-        const float Stuck = 5f, Freed = 0.3f, Landed = 0.75f;
+        const float Stuck = 5f;
         if (t < Freed) return Mathf.SmoothStep(0f, Stuck, t / (Freed * 0.5f));
         if (t < Landed)
         {

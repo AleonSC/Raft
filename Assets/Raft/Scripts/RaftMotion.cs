@@ -135,14 +135,15 @@ public class RaftMotion : MonoBehaviour
             if (!Overlap(new Vector3(edge.z, 0f, -edge.x).normalized, ref depth, ref push)) return;
         }
 
-        PushOut(heading * push, depth);
+        PushOut(heading * push, depth, "bump");
     }
 
-    void PushOut(Vector3 direction, float distance)
+    void PushOut(Vector3 direction, float distance, string sound)
     {
         raft.Place += direction * distance;
         float into = Vector3.Dot(velocity, direction);
         if (into < 0f) velocity -= direction * into;
+        if (into < -0.15f) RaftSound.PlayAt(raft.transform.position - RaftHalf.x * direction, 4f, sound, Mathf.Clamp(-into, 0.3f, 0.9f));
     }
 
     /// <summary>Feels for the sea floor around the raft's edge and backs off where it is too shallow.</summary>
@@ -171,7 +172,7 @@ public class RaftMotion : MonoBehaviour
         if (worst <= 0f) return;
         if (back.sqrMagnitude < 0.0001f) back = raft.Place - land.center;
         back.y = 0f;
-        PushOut(back.normalized, Mathf.Min(worst * 4f, 0.5f));
+        PushOut(back.normalized, Mathf.Min(worst * 4f, 0.5f), "beach");
     }
 
     bool Overlap(Vector3 axis, ref float depth, ref Vector3 push)

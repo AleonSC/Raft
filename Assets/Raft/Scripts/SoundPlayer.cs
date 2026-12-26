@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>Plays the sounds of the Watcher's field by name, from a spot or straight into the ears.</summary>
-public class WatcherSound : MonoBehaviour
+/// <summary>Plays a set of sounds by name, from a spot or straight into the ears.</summary>
+public class SoundPlayer : MonoBehaviour
 {
     [SerializeField] AudioClip[] clips;
     [SerializeField, Range(0f, 1f)] float volume = 0.9f;

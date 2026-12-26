@@ -36,7 +36,7 @@ static partial class RaftSceneBuilder
         SetField(world, "look", CreateLook(root));
         SetField(world, "skyBeyond", fieldMaterials["SkyBeyond"]);
         SetField(root.GetComponent<WatcherScreen>(), "effects", fieldMaterials["Screen"]);
-        SetField(root.GetComponent<WatcherSound>(), "clips", LoadSounds());
+        SetField(root.GetComponent<SoundPlayer>(), "clips", LoadSounds(FieldArt + "Sounds"));
 
         Transform field = Group("Field", root, Vector3.zero);
         SetField(view, "field", field.gameObject);
@@ -334,9 +334,9 @@ static partial class RaftSceneBuilder
         return found;
     }
 
-    static AudioClip[] LoadSounds()
+    static AudioClip[] LoadSounds(string folder)
     {
-        string[] found = AssetDatabase.FindAssets("t:AudioClip", new[] { FieldArt + "Sounds" });
+        string[] found = AssetDatabase.FindAssets("t:AudioClip", new[] { folder });
         return Array.ConvertAll(found, guid => AssetDatabase.LoadAssetAtPath<AudioClip>(AssetDatabase.GUIDToAssetPath(guid)));
     }
 }
