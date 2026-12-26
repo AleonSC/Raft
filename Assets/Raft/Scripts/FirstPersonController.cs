@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// Simple first-person controller that is carried along by whatever it stands on.
 /// WASD / left stick to walk, mouse / right stick to look, Space / A to jump,
-/// Esc to free the mouse. Get out of your depth and you are put back on the raft, or ashore if it is gone.
+/// Esc to free the mouse. Get out of your depth and you are put back on the raft.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public class FirstPersonController : MonoBehaviour
@@ -39,23 +39,44 @@ public class FirstPersonController : MonoBehaviour
     Transform landedOn;
     Vector3 localPosition;      // where, in the platform's own space
     Vector3 deckSpawn;
-    Vector3 dryLand;            // the last place ashore that was well above the water
     float platformYaw, yaw, pitch;
     Vector3 lean = Vector3.up;
     Vector3 walk;
     float fall;
-    bool held, facingBow;
+    bool held, facingBow, carried;
     Vector3 hold;               // where the feet are kept, in the platform's own space
     float standingEyeHeight, eyeHeight;
 
     /// <summary>What the player is asking for with the movement keys.</summary>
     public Vector2 MoveInput => Directed ? Vector2.zero : Vector2.ClampMagnitude(move.ReadValue<Vector2>(), 1f);
 
+    /// <summary>How far the player is asking to turn this frame, in degrees: x to the right, y up.</summary>
+    public Vector2 LookInput
+    {
+        get
+        {
+            Vector2 turn = lookStick.ReadValue<Vector2>() * (stickSpeed * Time.unscaledDeltaTime);
+            if (Cursor.lockState == CursorLockMode.Locked) turn += look.ReadValue<Vector2>() * mouseSensitivity;
+            return turn;
+        }
+    }
+
     /// <summary>While set, the player cannot walk or look around; <see cref="Direct"/> turns the head.</summary>
     public bool Directed { get; set; }
 
     /// <summary>How the player's own world is turned in the real one. Only <see cref="Chute"/> turns it over.</summary>
     public Quaternion Turned { get; set; } = Quaternion.identity;
+
+    /// <summary>While set, something else moves the player, with <see cref="Place"/>.</summary>
+    public bool Carried
+    {
+        get => carried;
+        set
+        {
+            carried = value;
+            StepOnto(null);     // wherever this ends, it is not where it began
+        }
+    }
 
     /// <summary>Compass direction and downward tilt of the player's gaze, in degrees.</summary>
     public float Yaw => yaw;
@@ -68,6 +89,14 @@ public class FirstPersonController : MonoBehaviour
     {
         yaw = toYaw;
         pitch = toPitch;
+    }
+
+    /// <summary>Puts the player somewhere. The eyes may look a little past where the player does.</summary>
+    public void Place(Vector3 eyes, float toYaw, float toPitch, Quaternion gaze)
+    {
+        Direct(toYaw, toPitch);
+        transform.SetPositionAndRotation(eyes + standingEyeHeight * Vector3.down, Quaternion.Euler(0f, toYaw, 0f));
+        view.SetPositionAndRotation(eyes, gaze);
     }
 
     void Awake()
@@ -159,6 +188,7 @@ public class FirstPersonController : MonoBehaviour
     void Update()
     {
         UpdateCursor();
+        if (carried) return;
         RidePlatform();
         Look();
         if (held) SlideToHold();
@@ -166,9 +196,7 @@ public class FirstPersonController : MonoBehaviour
 
         float blend = 1f - Mathf.Exp(-9f * Time.deltaTime);
         lean = Vector3.Lerp(lean, platform != null ? platform.up : Vector3.up, blend);
-        Vector3 eyes = view.localPosition;
-        eyes.y = Mathf.Lerp(eyes.y, eyeHeight, blend);
-        view.localPosition = eyes;
+        view.localPosition = new Vector3(0f, Mathf.Lerp(view.localPosition.y, eyeHeight, blend), 0f);
         view.rotation = Turned * Rocking() * Quaternion.Euler(pitch, yaw, 0f);
     }
 
@@ -201,20 +229,12 @@ public class FirstPersonController : MonoBehaviour
 
     void Look()
     {
-        if (Directed)
+        if (!Directed)
         {
-            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
-            return;
+            Vector2 turn = LookInput;
+            yaw += turn.x;
+            pitch = Mathf.Clamp(pitch - turn.y, -maxPitch, maxPitch);
         }
-        if (Cursor.lockState == CursorLockMode.Locked)
-        {
-            Vector2 mouse = look.ReadValue<Vector2>() * mouseSensitivity;
-            yaw += mouse.x;
-            pitch -= mouse.y;
-        }
-        Vector2 stick = lookStick.ReadValue<Vector2>() * (stickSpeed * Time.unscaledDeltaTime);
-        yaw += stick.x;
-        pitch = Mathf.Clamp(pitch - stick.y, -maxPitch, maxPitch);
         transform.rotation = Quaternion.Euler(0f, yaw, 0f);
     }
 
@@ -235,22 +255,13 @@ public class FirstPersonController : MonoBehaviour
         StepOnto(landed ? landedOn : platform);     // in the air, keep moving with the last one
 
         Vector3 feet = transform.position;
-        float above = feet.y - ocean.Height(feet.x, feet.z);
-        if (landed && landedOn == null && above > 0.25f) dryLand = feet;
-        if (above < -overboardDepth) GetOutOfTheWater();
+        if (feet.y < ocean.Height(feet.x, feet.z) - overboardDepth) ClimbAboard();
     }
 
-    void GetOutOfTheWater()
+    void ClimbAboard()
     {
         walk = Vector3.zero;
         fall = 0f;
-        if (!raft.gameObject.activeInHierarchy)
-        {
-            platform = null;
-            transform.position = dryLand + Vector3.up * 0.1f;
-            Physics.SyncTransforms();
-            return;
-        }
         platform = raft;
         platformYaw = raft.eulerAngles.y;
         localPosition = deckSpawn + Vector3.up * 0.1f;

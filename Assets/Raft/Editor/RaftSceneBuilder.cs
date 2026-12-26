@@ -13,7 +13,7 @@ using Object = UnityEngine.Object;
 /// before the newest part of the game was added; after that only from the Raft menu.
 /// </summary>
 [InitializeOnLoad]
-static class RaftSceneBuilder
+static partial class RaftSceneBuilder
 {
     const string ScenePath = "Assets/Scenes/Raft.unity";
     const string Art = "Assets/Raft/Art/";
@@ -26,8 +26,8 @@ static class RaftSceneBuilder
     const string MapModel = Art + "Map/Map.fbx";
     const string ChestModel = Art + "Chest/Chest.fbx";
     const string ChuteModel = Art + "Chute/ChutePiece.fbx";
-    const string Newest = "Assets/Raft/Scripts/DayAndNight.cs"; // a scene without it is out of date
-    const string KeepSceneKey = "Raft.KeepSceneWithoutNight";
+    const string Newest = "Assets/Raft/Scripts/Worlds.cs"; // a scene without it is out of date
+    const string KeepSceneKey = "Raft.KeepSceneWithoutWatcher";
 
     // Top of the planks, measured from the waterline. Printed by Blender/build_raft.py.
     const float DeckHeight = 0.36f;
@@ -50,7 +50,7 @@ static class RaftSceneBuilder
     static void OfferUpdate()
     {
         if (EditorUtility.DisplayDialog("Raft: new content",
-                "Your scene was made before the ladder led anywhere.\n\n" +
+                "Your scene was made before the ladder led to the Watcher's field.\n\n" +
                 "Rebuild it now? This replaces " + ScenePath + ", including any changes you made to it.",
                 "Rebuild", "Keep my scene"))
             Build();
@@ -93,11 +93,12 @@ static class RaftSceneBuilder
         Transform raft = CreateRaft(wood, ocean, boat);
         CreateOars(wreck, raft, boat);
         Transform player = CreatePlayer(raft, ocean);
-        var dayAndNight = sun.gameObject.AddComponent<DayAndNight>();
-        SetField(dayAndNight, "ocean", ocean);
-        SetField(dayAndNight, "raft", raft.gameObject);
-        Transform island = CreateIsland(ocean, raft, boat, dayAndNight);
-        CreateMap(boat, player.GetComponentInChildren<Camera>(), island);
+        var eyes = player.GetComponentInChildren<Camera>();
+        var worlds = new GameObject("Worlds").AddComponent<Worlds>();
+        Transform island = CreateIsland(ocean, raft, boat, worlds);
+        CreateMap(boat, eyes, island);
+        CreateField(worlds, ocean, sun, new[] { island.gameObject, raft.gameObject, boat.gameObject }, eyes,
+            island.GetComponentInChildren<Chute>(true));
         SetField(ocean, "sun", sun);
         SetField(ocean, "viewer", player);
         CreatePostProcessing();
@@ -133,6 +134,9 @@ static class RaftSceneBuilder
         pipeline.msaaSampleCount = 4;
         // Shadows only matter close to the player, so spend all the resolution there.
         pipeline.shadowDistance = 20f;
+        // In the Watcher's field a flashlight and lamps are all the light there is.
+        pipeline.maxAdditionalLightsCount = 8;
+        SetField(pipeline, "m_AdditionalLightShadowsSupported", true);
         EditorUtility.SetDirty(pipeline);
 
         PlayerSettings.colorSpace = ColorSpace.Linear;
@@ -140,23 +144,33 @@ static class RaftSceneBuilder
 
     static void CreatePostProcessing()
     {
-        string path = Settings + "Raft_PostProcessing.asset";
-        AssetDatabase.DeleteAsset(path);
-        var profile = ScriptableObject.CreateInstance<VolumeProfile>();
-        AssetDatabase.CreateAsset(profile, path);
-
+        VolumeProfile profile = CreateProfile("Raft_PostProcessing");
         var tonemapping = profile.Add<Tonemapping>();
         tonemapping.mode.Override(TonemappingMode.ACES);
         var bloom = profile.Add<Bloom>();
         bloom.threshold.Override(1.1f);
         bloom.intensity.Override(0.35f);
         bloom.scatter.Override(0.65f);
-        foreach (VolumeComponent component in profile.components)
-            AssetDatabase.AddObjectToAsset(component, profile);
+        SaveComponents(profile);
 
         var volume = new GameObject("Post Processing").AddComponent<Volume>();
         volume.isGlobal = true;
         volume.sharedProfile = profile;
+    }
+
+    static VolumeProfile CreateProfile(string name)
+    {
+        string path = Settings + name + ".asset";
+        AssetDatabase.DeleteAsset(path);
+        var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+        AssetDatabase.CreateAsset(profile, path);
+        return profile;
+    }
+
+    static void SaveComponents(VolumeProfile profile)
+    {
+        foreach (VolumeComponent component in profile.components)
+            AssetDatabase.AddObjectToAsset(component, profile);
     }
 
     static Material CreateBakedMaterial(string folder, string name)
@@ -235,7 +249,7 @@ static class RaftSceneBuilder
         return floater;
     }
 
-    static Transform CreateIsland(OceanSurface ocean, Transform raft, Floater boat, DayAndNight dayAndNight)
+    static Transform CreateIsland(OceanSurface ocean, Transform raft, Floater boat, Worlds worlds)
     {
         // Straight out from the wreck's open side, clear of the mast and ropes, with the bay facing it.
         // That way is up on the map.
@@ -258,7 +272,7 @@ static class RaftSceneBuilder
         MeshFilter surface = terrain.GetComponentInChildren<MeshFilter>();
         var shore = surface.gameObject.AddComponent<MeshCollider>();
         shore.sharedMesh = surface.sharedMesh;
-        CreateChest(island, ground, dayAndNight);
+        CreateChest(island, ground, worlds);
 
         SetField(raft.GetComponent<RaftMotion>(), "shore", shore);
         SetField(ocean, "island", island);
@@ -266,7 +280,7 @@ static class RaftSceneBuilder
         return island;
     }
 
-    static void CreateChest(Transform island, Material ground, DayAndNight dayAndNight)
+    static void CreateChest(Transform island, Material ground, Worlds worlds)
     {
         // Where the map has its cross: half sunk in the beach, facing the sea. Blender/build_chest.py
         // shapes the drifted sand to this exact spot and angle.
@@ -286,10 +300,10 @@ static class RaftSceneBuilder
         var treasure = chest.AddComponent<TreasureChest>();
         SetField(treasure, "lid", lid.transform);
         SetField(treasure, "lidShape", AddBox(lid, new Vector3(0f, 0.09f, -0.28f), new Vector3(0.88f, 0.18f, 0.5f)));
-        SetField(treasure, "chute", CreateChute(island, chest.transform.localPosition, dayAndNight));
+        SetField(treasure, "chute", CreateChute(island, chest.transform.localPosition, worlds));
     }
 
-    static Chute CreateChute(Transform island, Vector3 spot, DayAndNight dayAndNight)
+    static Chute CreateChute(Transform island, Vector3 spot, Worlds worlds)
     {
         Material stone = CreateMaterial("Chute", Load<Shader>(Shaders + "Chute.shader"));
         stone.SetTexture("_BaseMap", Load<Texture2D>(Art + "Chute/Chute_Albedo.png"));
@@ -300,7 +314,7 @@ static class RaftSceneBuilder
         var shaft = new GameObject("Chute");
         shaft.transform.SetParent(island, false);
         shaft.transform.SetLocalPositionAndRotation(spot, Quaternion.Euler(0f, 28f, 0f));
-        PlaceModel(Art + "Chute/ChuteTop.fbx", stone, shaft.transform);
+        GameObject top = PlaceModel(Art + "Chute/ChuteTop.fbx", stone, shaft.transform);
         GameObject piece = PlaceModel(ChuteModel, stone, shaft.transform);
         GameObject end = GameObject.CreatePrimitive(PrimitiveType.Cube);
         end.name = "End";
@@ -312,7 +326,8 @@ static class RaftSceneBuilder
         var chute = shaft.AddComponent<Chute>();
         SetField(chute, "piece", piece.transform);
         SetField(chute, "end", end.transform);
-        SetField(chute, "sky", dayAndNight);
+        SetField(chute, "top", top);
+        SetField(chute, "worlds", worlds);
         shaft.SetActive(false);                             // until the chest is opened
         return chute;
     }
@@ -467,7 +482,13 @@ static class RaftSceneBuilder
     static void SetField(Object target, string field, object value)
     {
         var serialized = new SerializedObject(target);
-        serialized.FindProperty(field).boxedValue = value;
+        SerializedProperty property = serialized.FindProperty(field);
+        if (value is Array list)
+        {
+            property.arraySize = list.Length;
+            for (int i = 0; i < list.Length; i++) property.GetArrayElementAtIndex(i).boxedValue = list.GetValue(i);
+        }
+        else property.boxedValue = value;
         serialized.ApplyModifiedPropertiesWithoutUndo();
     }
 }

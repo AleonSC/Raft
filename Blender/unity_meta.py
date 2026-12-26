@@ -246,7 +246,8 @@ def settings(asset):
         normal = name.endswith(("Normal", "Ripples"))
         return TEXTURE.format(type=int(normal), srgb=int(name.endswith("Albedo")))
     shape_only = name.endswith("Collider")
-    return MODEL.format(readable=int(shape_only or name == "Island"), tangents=2 if shape_only else 3)
+    no_textures = asset.parent.name == "Watcher"
+    return MODEL.format(readable=int(shape_only or name == "Island"), tangents=2 if shape_only or no_textures else 3)
 
 
 def main():

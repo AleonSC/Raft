@@ -56,12 +56,6 @@ public class OceanSurface : MonoBehaviour
     public Color SkyZenith { get => skyZenith; set => skyZenith = value; }
     public Color SkyHorizon { get => skyHorizon; set => skyHorizon = value; }
 
-    /// <summary>How bright the stars are. While there are any, the sun is drawn as the moon.</summary>
-    public float Stars { get; set; }
-
-    /// <summary>How bright the water's own colour is, compared to daytime.</summary>
-    public float SeaLight { get; set; } = 1f;
-
     static readonly int WavesId = Shader.PropertyToID("_OceanWaves");
     static readonly int PhasesId = Shader.PropertyToID("_OceanPhases");
     static readonly int ShelterId = Shader.PropertyToID("_OceanShelter");
@@ -70,7 +64,6 @@ public class OceanSurface : MonoBehaviour
     static readonly int SunDirectionId = Shader.PropertyToID("_RaftSunDirection");
     static readonly int SunColorId = Shader.PropertyToID("_RaftSunColor");
     static readonly int TimeId = Shader.PropertyToID("_RaftTime");
-    static readonly int NightId = Shader.PropertyToID("_RaftNight");
 
     readonly Vector4[] shaderWaves = new Vector4[WaveCount];
     readonly Vector4[] shaderPhases = new Vector4[WaveCount];
@@ -149,7 +142,6 @@ public class OceanSurface : MonoBehaviour
         Shader.SetGlobalVector(TimeId, new Vector4(Application.isPlaying ? Time.time : 0f, 0f, 0f, 0f));
         Shader.SetGlobalVector(ZenithId, skyZenith);
         Shader.SetGlobalVector(HorizonId, skyHorizon);
-        Shader.SetGlobalVector(NightId, new Vector4(Stars, SeaLight, 0f, 0f));
         if (sun != null)
         {
             Shader.SetGlobalVector(SunDirectionId, -sun.transform.forward);

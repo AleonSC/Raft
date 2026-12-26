@@ -509,14 +509,17 @@ def use_baked_material(ob, name, folder):
     ob.data.materials.append(mat)
 
 
-def export_fbx(ob, path):
-    for name in ("grain", "info"):
-        if name in ob.data.attributes:
-            ob.data.attributes.remove(ob.data.attributes[name])
+def export_fbx(obs, path):
+    """Writes one object, or a list of them, to a file."""
+    obs = obs if isinstance(obs, list) else [obs]
     for other in bpy.context.selected_objects:
         other.select_set(False)
-    ob.select_set(True)
-    bpy.context.view_layer.objects.active = ob
+    for ob in obs:
+        for name in ("grain", "info"):
+            if name in ob.data.attributes:
+                ob.data.attributes.remove(ob.data.attributes[name])
+        ob.select_set(True)
+    bpy.context.view_layer.objects.active = obs[0]
     bpy.ops.export_scene.fbx(
         filepath=path, use_selection=True, object_types={"MESH"},
         apply_scale_options="FBX_SCALE_UNITS", bake_space_transform=True,

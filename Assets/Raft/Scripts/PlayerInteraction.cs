@@ -20,6 +20,9 @@ public class PlayerInteraction : MonoBehaviour
     /// <summary>While set, E always goes to this, wherever the player looks.</summary>
     public Interactable Busy { get; set; }
 
+    /// <summary>Whether E is held down.</summary>
+    public bool Using => use.IsPressed();
+
     void Awake()
     {
         Controller = GetComponent<FirstPersonController>();

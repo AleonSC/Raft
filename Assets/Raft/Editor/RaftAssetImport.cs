@@ -19,8 +19,9 @@ class RaftAssetImport : AssetPostprocessor
         model.importLights = false;
         string name = Path.GetFileNameWithoutExtension(assetPath);
         bool shapeOnly = name.EndsWith("Collider");
+        bool noTextures = assetPath.StartsWith(ArtFolder + "Watcher/");
         model.isReadable = shapeOnly || name == "Island";       // used for collisions
-        model.importTangents = shapeOnly ? ModelImporterTangents.None : ModelImporterTangents.CalculateMikk;
+        model.importTangents = shapeOnly || noTextures ? ModelImporterTangents.None : ModelImporterTangents.CalculateMikk;
     }
 
     void OnPreprocessTexture()

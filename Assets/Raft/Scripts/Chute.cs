@@ -2,10 +2,10 @@ using UnityEngine;
 
 /// <summary>
 /// The shaft under the chest and the ladder in it. Looking in is free; going down is up to the player.
-/// It leads to the beach it starts from, but on the other side of the day. Halfway, lost in the dark,
-/// the shaft and the player are turned upside down together, which nobody can see: from there on, down
-/// the ladder is up to the chest. The player comes out of it feet first, with the beach overhead and
-/// the sky below, and hangs there until they let go.
+/// It comes out in another world. Halfway, lost in the dark, the shaft and the player are taken there and
+/// turned upside down together, which nobody can see: from there on, down the ladder is up to a hole in
+/// the ground. The player comes out of it feet first, with the ground overhead and the sky below, and
+/// hangs there until they let go.
 /// </summary>
 [DefaultExecutionOrder(-50)]        // before the player moves, so that both turn over in the same frame
 public class Chute : Interactable
@@ -14,8 +14,10 @@ public class Chute : Interactable
     [SerializeField] Transform piece;
     [Tooltip("Stops the view where the pieces end, lost in the dark.")]
     [SerializeField] Transform end;
-    [Tooltip("Makes it night at the other end. Leave empty for the same time of day.")]
-    [SerializeField] DayAndNight sky;
+    [Tooltip("The part between the chest and the first piece. There is no chest at the other end.")]
+    [SerializeField] GameObject top;
+    [Tooltip("What is at the two ends. Leave empty to come out where one went in.")]
+    [SerializeField] Worlds worlds;
     [SerializeField] float pieceLength = 3.6f;
     [Tooltip("How far below the chest the first piece starts.")]
     [SerializeField] float firstPiece = 0.34f;
@@ -30,7 +32,7 @@ public class Chute : Interactable
     [SerializeField] int piecesToMiddle = 10;
 
     // The player's eyes, measured from the middle of the chest's bottom edge; the ladder is on the +z side.
-    const float Rim = 0.36f;                    // height of the opening
+    const float Rim = 0.36f;                    // height of the opening of the chest
     const float Middle = -0.22f;                // of the shaft, which is wider than the chest
     const float Narrow = -0.06f;                // where to keep to while passing the chest
     const float GetOn = -0.9f, GetOff = -0.35f;
@@ -57,13 +59,14 @@ public class Chute : Interactable
     Transform[] pieces;
     PlayerInteraction player;
     State state, next;
-    Gaze from, to, outside;
+    Gaze from, to;
+    readonly Gaze[] outside = new Gaze[2];      // where the player stands when they are out: at this end, at the far end
     Vector3 eyes;
     float progress = 1f, seconds;
     float climbingSince;
     bool keysReleased;
     bool turnedOver;            // the player hangs upside down in the world, and does not know it yet
-    bool night;
+    bool beyond;                // at the far end
 
     bool Moving => progress < 1f;
 
@@ -96,10 +99,8 @@ public class Chute : Interactable
 
     void OnEnable()
     {
-        Vector3 middle = transform.TransformPoint(new Vector3(0f, 0f, Middle));
-        Shader.SetGlobalVector(HoleId, new Vector4(middle.x, middle.z, WaterHole, 0f));
         PlacePieces();
-        Darken(0f);
+        Light(0f);
     }
 
     void OnDisable() => Shader.SetGlobalVector(HoleId, Vector4.zero);
@@ -111,8 +112,9 @@ public class Chute : Interactable
         player.Busy = this;
         FirstPersonController body = player.Controller;
         eyes = transform.InverseTransformPoint(body.Eyes);
-        outside = new Gaze { eyes = eyes, yaw = body.Yaw, pitch = Mathf.Clamp(body.Pitch, 10f, 45f) };
+        outside[beyond ? 1 : 0] = new Gaze { eyes = eyes, yaw = body.Yaw, pitch = Mathf.Clamp(body.Pitch, 10f, 45f) };
         MoveTo(State.LookingIn, OverTheEdge, transform.eulerAngles.y, 84f, 1.8f);
+        body.Hold(transform, eyes);
     }
 
     public override void Use(PlayerInteraction visitor)
@@ -124,8 +126,12 @@ public class Chute : Interactable
 
     void Update()
     {
-        if (player == null) return;
+        if (player != null) Carry();
+        Light(player != null ? -eyes.y : 0f);
+    }
 
+    void Carry()
+    {
         if (Moving) Glide();
         else if (state == State.LookingIn || state == State.Hanging) Choose();
         else if (state == State.Climbing) Climb();
@@ -135,7 +141,6 @@ public class Chute : Interactable
             return;
         }
         player.Controller.Hold(transform, eyes);
-        Darken(-eyes.y);
     }
 
     // ---------------------------------------------------------------- being moved
@@ -171,7 +176,7 @@ public class Chute : Interactable
         state = next;
         if (state == State.Leaving)
         {
-            MoveTo(State.Away, outside.eyes, outside.yaw, outside.pitch, 1.3f);
+            StepBack();
             return;
         }
         player.Controller.Directed = false;
@@ -179,12 +184,20 @@ public class Chute : Interactable
         climbingSince = Time.time;
     }
 
+    void StepBack()
+    {
+        Gaze there = outside[beyond ? 1 : 0];
+        MoveTo(State.Away, there.eyes, there.yaw, there.pitch, 1.3f);
+    }
+
     void LetGo()
     {
+        PlayerInteraction visitor = player;
         state = State.Away;
-        player.Controller.Stand();
-        player.Busy = null;
         player = null;
+        visitor.Controller.Stand();
+        visitor.Busy = null;
+        if (beyond && worlds != null) worlds.Arrive(visitor);
     }
 
     // ---------------------------------------------------------------- on the ladder
@@ -196,7 +209,7 @@ public class Chute : Interactable
         if (back < 0.2f) keysReleased = true;
         if (!keysReleased || back < 0.5f) return;
         if (state == State.Hanging) GetOnLadder(0f);
-        else MoveTo(State.Away, outside.eyes, outside.yaw, outside.pitch, 1.3f);
+        else StepBack();
     }
 
     void Climb()
@@ -229,13 +242,21 @@ public class Chute : Interactable
     // ---------------------------------------------------------------- upside down
 
     /// <summary>
-    /// Turns the shaft and the player in it half round, about the line through the middle that the
-    /// player faces along. Everything stays where it was before their eyes, only the way out is now below.
+    /// Takes the shaft and the player in it to the other world, and turns them half round, about the line
+    /// through the middle that the player faces along. Everything stays where it was before their eyes,
+    /// only the way out is now below.
     /// </summary>
     void TurnOver()
     {
         turnedOver = !turnedOver;
-        night = !night;
+        beyond = !beyond;
+        if (worlds != null)
+        {
+            worlds.Swap(transform, beyond);
+            top.SetActive(!beyond);
+            if (beyond) outside[1].eyes = transform.InverseTransformPoint(worlds.Landing);
+        }
+        else outside[1] = outside[0];
         player.Controller.Turned = turnedOver ? Quaternion.AngleAxis(180f, transform.forward) : Quaternion.identity;
         PlacePieces();
     }
@@ -245,7 +266,7 @@ public class Chute : Interactable
         // From here on the gaze is measured in the world, with the player hanging the wrong way up in it.
         FirstPersonController body = player.Controller;
         body.Direct(2f * transform.eulerAngles.y - body.Yaw, body.Pitch);
-        MoveTo(State.Falling, outside.eyes, transform.eulerAngles.y + 180f, -4f, 3.4f);
+        MoveTo(State.Falling, outside[beyond ? 1 : 0].eyes, transform.eulerAngles.y + 180f, -4f, 3.4f);
         Tumble(body.Yaw);
     }
 
@@ -270,6 +291,20 @@ public class Chute : Interactable
     {
         for (int i = 0; i < pieces.Length; i++)
             pieces[i].SetLocalPositionAndRotation(TopOf(turnedOver ? i + 1 : i), turnedOver ? Over : Quaternion.identity);
+    }
+
+    /// <summary>
+    /// The further down, the less there is to see: first the light outside dies, then the lamps that are
+    /// far away. In the middle neither end of the shaft can be made out.
+    /// </summary>
+    void Light(float depth)
+    {
+        depth = Mathf.Clamp01(depth / HalfwayDown);
+        bool chest = worlds == null || !beyond;
+        Vector3 opening = transform.TransformPoint(new Vector3(0f, chest ? Rim : 0f, 0f));
+        Vector3 middle = transform.TransformPoint(new Vector3(0f, 0f, Middle));
+        Shader.SetGlobalVector(TopId, new Vector4(opening.x, opening.y, opening.z, Mathf.Lerp(pieces.Length, piecesToMiddle, depth) * pieceLength));
+        Shader.SetGlobalVector(HoleId, chest ? new Vector4(middle.x, middle.z, WaterHole, 0f) : Vector4.zero);
 
         // Lamps keep their numbers when the shaft turns over, so that none of them skips a flicker.
         int last = pieces.Length - 1, first = 0;
@@ -283,19 +318,8 @@ public class Chute : Interactable
         flame = transform.TransformPoint(flame);
         Shader.SetGlobalVector(LampId, new Vector4(flame.x, flame.y, flame.z, turnedOver ? -pieceLength : pieceLength));
         Shader.SetGlobalVector(LampsId, new Vector4(first, last, 0f, 0f));
-    }
 
-    /// <summary>
-    /// The further down, the less there is to see: first the light outside dies, then the lamps that are
-    /// far away. In the middle neither end of the shaft can be made out.
-    /// </summary>
-    void Darken(float depth)
-    {
-        depth = Mathf.Clamp01(depth / HalfwayDown);
-        Vector3 top = transform.TransformPoint(new Vector3(0f, Rim, 0f));
-        float visible = Mathf.Lerp(pieces.Length, piecesToMiddle, depth) * pieceLength;
-        Shader.SetGlobalVector(TopId, new Vector4(top.x, top.y, top.z, visible));
-        if (sky != null && player != null)
-            sky.Show(night, 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.25f, 0.75f, depth)));
+        if (worlds != null && player != null)
+            worlds.Show(beyond, 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.25f, 0.75f, depth)));
     }
 }
