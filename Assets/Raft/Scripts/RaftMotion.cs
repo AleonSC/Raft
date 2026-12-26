@@ -15,21 +15,23 @@ public class RaftMotion : MonoBehaviour
 
     [Header("Current")]
     [Tooltip("Metres per second. The boat starts about 150 m away.")]
-    [SerializeField] float driftSpeed = 0.75f;
+    [SerializeField] float currentSpeed = 3.3f;
     [Tooltip("Space left between the raft and the boat, in metres.")]
     [SerializeField] float berthGap = 0.3f;
 
     [Header("Rowing")]
     [Tooltip("Push of both oars together at the strongest point of a stroke.")]
-    [SerializeField] float power = 1.05f;
+    [SerializeField] float strokePower = 5f;
     [Tooltip("Turning push when the oars work against each other.")]
-    [SerializeField] float turnPower = 36f;
+    [SerializeField] float strokeTurn = 60f;
     [SerializeField] float drag = 0.26f;
     [SerializeField] float sidewaysDrag = 0.9f;
     [SerializeField] float turnDrag = 0.75f;
 
     static readonly Vector2 RaftHalf = new Vector2(2.1f, 2.95f);
     const float Draft = 0.35f;          // needs this much water under it, in metres
+    const float Shallows = 0.6f;        // with less than this to spare, the sea floor slows it down
+    const float ShallowsDrag = 4f;
     const float BoatHalfWidth = 1.1f;
 
     // The boat seen from above, stern to bow: x = half its width, y = distance along it.
@@ -80,17 +82,17 @@ public class RaftMotion : MonoBehaviour
         float distance = way.magnitude;
 
         // Ease off on arrival, and swing round to lie parallel to the boat.
-        float speed = Mathf.Min(driftSpeed, distance * 0.2f);
-        velocity = Vector3.MoveTowards(velocity, way.normalized * speed, 0.15f * dt);
+        float speed = Mathf.Min(currentSpeed, distance * 0.4f);
+        velocity = Vector3.MoveTowards(velocity, way.normalized * speed, 1.5f * dt);
 
         float turn = 0f;
         if (distance < 30f)
         {
             float parallel = Mathf.DeltaAngle(raft.Course, boat.Course);
             if (Mathf.Abs(parallel) > 90f) parallel = Mathf.DeltaAngle(raft.Course, boat.Course + 180f);
-            turn = Mathf.Clamp(parallel * 0.12f, -3f, 3f);
+            turn = Mathf.Clamp(parallel * 0.4f, -5f, 5f);
         }
-        turnSpeed = Mathf.MoveTowards(turnSpeed, turn, 1.5f * dt);
+        turnSpeed = Mathf.MoveTowards(turnSpeed, turn, 4f * dt);
     }
 
     void Row(float dt)
@@ -99,11 +101,11 @@ public class RaftMotion : MonoBehaviour
         Vector3 forward = heading * Vector3.forward, right = heading * Vector3.right;
 
         // The raft slides forward more easily than sideways, so it carves through a turn.
-        float ahead = Vector3.Dot(velocity, forward) + (leftPull + rightPull) * 0.5f * power * dt;
+        float ahead = Vector3.Dot(velocity, forward) + (leftPull + rightPull) * 0.5f * strokePower * dt;
         float aside = Vector3.Dot(velocity, right);
         velocity = forward * (ahead * Mathf.Exp(-drag * dt)) + right * (aside * Mathf.Exp(-sidewaysDrag * dt));
 
-        turnSpeed += (leftPull - rightPull) * 0.5f * turnPower * dt;
+        turnSpeed += (leftPull - rightPull) * 0.5f * strokeTurn * dt;
         turnSpeed *= Mathf.Exp(-turnDrag * dt);
     }
 
@@ -146,7 +148,10 @@ public class RaftMotion : MonoBehaviour
         if (into < -0.15f) RaftSound.PlayAt(raft.transform.position - RaftHalf.x * direction, 4f, sound, Mathf.Clamp(-into, 0.3f, 0.9f));
     }
 
-    /// <summary>Feels for the sea floor around the raft's edge and backs off where it is too shallow.</summary>
+    /// <summary>
+    /// Feels for the sea floor around the raft's edge. The shallows slow the raft down, so that it slides
+    /// onto the beach instead of stopping dead, and it backs off where it is too shallow.
+    /// </summary>
     void StayAfloat()
     {
         if (shore == null || !shore.gameObject.activeInHierarchy) return;
@@ -155,7 +160,7 @@ public class RaftMotion : MonoBehaviour
             raft.Place.z < land.min.z || raft.Place.z > land.max.z) return;
 
         Quaternion heading = Quaternion.Euler(0f, raft.Course, 0f);
-        float worst = 0f;
+        float spare = Shallows;         // water left under the shallowest spot
         Vector3 back = Vector3.zero;
         for (int x = -1; x <= 1; x++)
         {
@@ -163,16 +168,21 @@ public class RaftMotion : MonoBehaviour
             {
                 Vector3 edge = raft.Place + heading * new Vector3(x * RaftHalf.x, 0f, z * RaftHalf.y);
                 if (!shore.Raycast(new Ray(edge + Vector3.up * 100f, Vector3.down), out RaycastHit floor, 200f)) continue;
-                float tooHigh = floor.point.y + Draft;
-                if (tooHigh <= worst) continue;
-                worst = tooHigh;
+                float left = -floor.point.y - Draft;
+                if (left >= spare) continue;
+                spare = left;
                 back = new Vector3(floor.normal.x, 0f, floor.normal.z);     // downhill, towards deeper water
             }
         }
-        if (worst <= 0f) return;
+        if (spare >= Shallows) return;
         if (back.sqrMagnitude < 0.0001f) back = raft.Place - land.center;
         back.y = 0f;
-        PushOut(back.normalized, Mathf.Min(worst * 4f, 0.5f), "beach");
+        back.Normalize();
+
+        float ashore = -Vector3.Dot(velocity, back);
+        float grip = ShallowsDrag * (1f - Mathf.Max(spare, 0f) / Shallows);
+        if (ashore > 0f) velocity += back * (ashore * (1f - Mathf.Exp(-grip * Time.deltaTime)));
+        if (spare < 0f) PushOut(back, Mathf.Min(-spare * 4f, 0.5f), "beach");
     }
 
     bool Overlap(Vector3 axis, ref float depth, ref Vector3 push)
