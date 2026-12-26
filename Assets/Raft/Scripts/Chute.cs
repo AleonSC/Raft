@@ -64,6 +64,7 @@ public class Chute : Interactable
     Vector3 eyes;
     float progress = 1f, seconds;
     float climbingSince;
+    int rungHeard;
     bool keysReleased;
     bool turnedOver;            // the player hangs upside down in the world, and does not know it yet
     bool beyond;                // at the far end
@@ -115,6 +116,7 @@ public class Chute : Interactable
         outside[beyond ? 1 : 0] = new Gaze { eyes = eyes, yaw = body.Yaw, pitch = Mathf.Clamp(body.Pitch, 10f, 45f) };
         MoveTo(State.LookingIn, OverTheEdge, transform.eulerAngles.y, 84f, 1.8f);
         body.Hold(transform, eyes);
+        RaftSound.Play("exhale", 0.6f);
     }
 
     public override void Use(PlayerInteraction visitor)
@@ -193,6 +195,7 @@ public class Chute : Interactable
     void LetGo()
     {
         PlayerInteraction visitor = player;
+        if (state == State.Falling) RaftSound.Play("land", 1f);
         state = State.Away;
         player = null;
         visitor.Controller.Stand();
@@ -226,6 +229,12 @@ public class Chute : Interactable
             climb = -climb;
         }
         aboveMiddle = Mathf.Max(0f, aboveMiddle + climb);       // stops there for a frame, then turns over
+
+        // Every other rung is heard, the deeper the lower. The middle lies between two of them, so that
+        // nobody can hear the shaft turn over.
+        int rungReached = Mathf.FloorToInt(0.5f * aboveMiddle / RungSpacing + 0.5f);
+        if (rungReached != rungHeard) RaftSound.Play("rung", 0.7f, 4, Mathf.Lerp(0.7f, 1f, aboveMiddle / HalfwayDown));
+        rungHeard = rungReached;
 
         eyes.y = aboveMiddle - HalfwayDown;
         eyes.x = 0.012f * Mathf.Sin(aboveMiddle / RungSpacing * Mathf.PI) * Mathf.Clamp01(GetOn - eyes.y);
@@ -268,6 +277,7 @@ public class Chute : Interactable
         body.Direct(2f * transform.eulerAngles.y - body.Yaw, body.Pitch);
         MoveTo(State.Falling, outside[beyond ? 1 : 0].eyes, transform.eulerAngles.y + 180f, -4f, 3.4f);
         Tumble(body.Yaw);
+        RaftSound.Play("fall", 0.7f);
     }
 
     /// <summary>The player drops towards the sky, but the world turns the right way up before they get there.</summary>
@@ -304,6 +314,7 @@ public class Chute : Interactable
         Vector3 opening = transform.TransformPoint(new Vector3(0f, chest ? Rim : 0f, 0f));
         Vector3 middle = transform.TransformPoint(new Vector3(0f, 0f, Middle));
         Shader.SetGlobalVector(TopId, new Vector4(opening.x, opening.y, opening.z, Mathf.Lerp(pieces.Length, piecesToMiddle, depth) * pieceLength));
+        RaftSound.Shaft(opening, player != null, depth, beyond);
         Shader.SetGlobalVector(HoleId, chest ? new Vector4(middle.x, middle.z, WaterHole, 0f) : Vector4.zero);
 
         // Lamps keep their numbers when the shaft turns over, so that none of them skips a flicker.

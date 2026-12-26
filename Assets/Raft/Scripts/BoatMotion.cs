@@ -13,9 +13,9 @@ public class BoatMotion : MonoBehaviour
 
     [Header("Rowing")]
     [Tooltip("Push of both oars together at the strongest point of a stroke.")]
-    [SerializeField] float power = 1.05f;
+    [SerializeField] float strokePower = 5f;
     [Tooltip("Turning push when the oars work against each other.")]
-    [SerializeField] float turnPower = 36f;
+    [SerializeField] float strokeTurn = 60f;
     [SerializeField] float drag = 0.26f;
     [SerializeField] float sidewaysDrag = 0.9f;
     [SerializeField] float turnDrag = 0.75f;
@@ -28,6 +28,8 @@ public class BoatMotion : MonoBehaviour
     // higher than that, and slides up over the sand.
     const float KeelWidth = 0.5f, KeelStern = -2.8f, KeelBow = 1.7f;
     const float Draft = 0.27f;          // needs this much water under it, in metres
+    const float Shallows = 0.6f;        // with less than this to spare, the sea floor slows it down
+    const float ShallowsDrag = 4f;
     const float SandReach = 7f;         // how far from the middle of the boat one can still step ashore
 
     static readonly int HullId = Shader.PropertyToID("_OceanBoat");
@@ -36,6 +38,9 @@ public class BoatMotion : MonoBehaviour
     Vector3 velocity;
     float turnSpeed;
     float leftPull, rightPull;
+
+    /// <summary>Metres per second.</summary>
+    public Vector3 Velocity => velocity;
 
     void Awake() => boat = GetComponent<Floater>();
 
@@ -64,15 +69,18 @@ public class BoatMotion : MonoBehaviour
         Vector3 forward = heading * Vector3.forward, right = heading * Vector3.right;
 
         // It moves ahead more easily than sideways, so it carves through a turn.
-        float ahead = Vector3.Dot(velocity, forward) + (leftPull + rightPull) * 0.5f * power * dt;
+        float ahead = Vector3.Dot(velocity, forward) + (leftPull + rightPull) * 0.5f * strokePower * dt;
         float aside = Vector3.Dot(velocity, right);
         velocity = forward * (ahead * Mathf.Exp(-drag * dt)) + right * (aside * Mathf.Exp(-sidewaysDrag * dt));
 
-        turnSpeed += (leftPull - rightPull) * 0.5f * turnPower * dt;
+        turnSpeed += (leftPull - rightPull) * 0.5f * strokeTurn * dt;
         turnSpeed *= Mathf.Exp(-turnDrag * dt);
     }
 
-    /// <summary>Feels for the sea floor under the boat and backs off where it is too shallow.</summary>
+    /// <summary>
+    /// Feels for the sea floor under the boat. The shallows slow it down, so that it slides onto the beach
+    /// instead of stopping dead, and it backs off where it is too shallow.
+    /// </summary>
     void StayAfloat()
     {
         if (shore == null || !shore.gameObject.activeInHierarchy) return;
@@ -81,7 +89,7 @@ public class BoatMotion : MonoBehaviour
             boat.Place.z < land.min.z || boat.Place.z > land.max.z) return;
 
         Quaternion heading = Quaternion.Euler(0f, boat.Course, 0f);
-        float worst = 0f;
+        float spare = Shallows;         // water left under the shallowest spot
         Vector3 back = Vector3.zero;
         for (int x = -1; x <= 1; x++)
         {
@@ -89,23 +97,29 @@ public class BoatMotion : MonoBehaviour
             {
                 Vector3 spot = boat.Place + heading * new Vector3(x * KeelWidth, 0f, Mathf.Lerp(KeelStern, KeelBow, z / 3f));
                 if (!GroundAt(spot, out RaycastHit floor)) continue;
-                float tooHigh = floor.point.y + Draft;
-                if (tooHigh <= worst) continue;
-                worst = tooHigh;
+                float left = -floor.point.y - Draft;
+                if (left >= spare) continue;
+                spare = left;
                 back = new Vector3(floor.normal.x, 0f, floor.normal.z);     // downhill, towards deeper water
             }
         }
-        if (worst <= 0f) return;
+        if (spare >= Shallows) return;
         if (back.sqrMagnitude < 0.0001f) back = boat.Place - land.center;
         back.y = 0f;
-        PushOut(back.normalized, Mathf.Min(worst * 4f, 0.5f));
+        back.Normalize();
+
+        float ashore = -Vector3.Dot(velocity, back);
+        float grip = ShallowsDrag * (1f - Mathf.Max(spare, 0f) / Shallows);
+        if (ashore > 0f) velocity += back * (ashore * (1f - Mathf.Exp(-grip * Time.deltaTime)));
+        if (spare < 0f) RunAground(back, Mathf.Min(-spare * 4f, 0.5f));
     }
 
-    void PushOut(Vector3 direction, float distance)
+    void RunAground(Vector3 back, float distance)
     {
-        boat.Place += direction * distance;
-        float into = Vector3.Dot(velocity, direction);
-        if (into < 0f) velocity -= direction * into;
+        boat.Place += back * distance;
+        float into = Vector3.Dot(velocity, back);
+        if (into < 0f) velocity -= back * into;
+        if (into < -0.15f) RaftSound.PlayAt(boat.transform.position - KeelBow * back, 4f, "beach", Mathf.Clamp(-into, 0.3f, 0.9f));
     }
 
     /// <summary>The nearest dry sand to step out onto, if the beach is close.</summary>

@@ -24,6 +24,8 @@ public class FirstPersonController : MonoBehaviour
     [SerializeField] float acceleration = 14f;
     [SerializeField] float jumpHeight = 0.6f;
     [SerializeField] float gravity = 14f;
+    [Tooltip("Metres from one footstep to the next.")]
+    [SerializeField] float stride = 0.95f;
     [Tooltip("Height of the eyes above the feet when sitting down.")]
     [SerializeField] float sittingEyeHeight = 0.95f;
 
@@ -51,6 +53,7 @@ public class FirstPersonController : MonoBehaviour
     Vector3 lean = Vector3.up;
     Vector3 walk;
     float fall;
+    float strode;               // since the last footstep
     bool held, facingBow, carried;
     Vector3 hold;               // where the feet are kept or climb to, in the platform's own space
     Vector3 climbFrom;
@@ -265,7 +268,10 @@ public class FirstPersonController : MonoBehaviour
             transform.position = spot;
             Physics.SyncTransforms();
         }
-        if (climbed >= 1f) held = false;
+        if (climbed < 1f) return;
+        held = false;
+        if (platform != null) RaftSound.Play("land", 0.5f);
+        else RaftSound.Play("step_sand", 0.5f, 4);
     }
 
     void Look()
@@ -285,6 +291,8 @@ public class FirstPersonController : MonoBehaviour
         Vector3 wanted = transform.rotation * new Vector3(input.x, 0f, input.y) * walkSpeed;
         walk = Vector3.MoveTowards(walk, wanted, acceleration * Time.deltaTime);
 
+        const float HardLanding = 3f;
+        if (body.isGrounded && fall < -HardLanding) RaftSound.Play("land", 0.9f);
         if (body.isGrounded)
             fall = jump.WasPressedThisFrame() && !Directed ? Mathf.Sqrt(2f * gravity * jumpHeight) : -1.5f;
         else
@@ -292,15 +300,29 @@ public class FirstPersonController : MonoBehaviour
 
         landed = false;
         landedOn = null;
+        Vector3 before = transform.position;
         body.Move((walk + Vector3.up * fall) * Time.deltaTime);
         StepOnto(landed ? landedOn : platform);     // in the air, keep moving with the last one
 
         Vector3 feet = transform.position;
-        if (feet.y < ocean.Height(feet.x, feet.z) - overboardDepth) ClimbBackIn();
+        float underWater = ocean.Height(feet.x, feet.z) - feet.y;
+        if (landed) Tread(feet - before, underWater);
+        if (underWater > overboardDepth) ClimbBackIn();
+    }
+
+    void Tread(Vector3 way, float underWater)
+    {
+        strode += new Vector2(way.x, way.z).magnitude;
+        if (strode < stride) return;
+        strode = 0f;
+        if (underWater > 0.02f) RaftSound.Play("step_water", 0.3f, 4);
+        else if (platform != null) RaftSound.Play("step_wood", 0.7f, 4);
+        else RaftSound.Play("step_sand", 0.4f, 4);
     }
 
     void ClimbBackIn()
     {
+        RaftSound.Play("overboard", 0.8f);
         walk = Vector3.zero;
         fall = 0f;
         platform = boat;

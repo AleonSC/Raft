@@ -14,6 +14,7 @@ public class OarPickup : Interactable
     public override void Use(PlayerInteraction player)
     {
         if (!Ready) return;
+        RaftSound.Play("oars", 0.7f);
         gameObject.SetActive(false);
         oars.gameObject.SetActive(true);
         oars.Use(player);

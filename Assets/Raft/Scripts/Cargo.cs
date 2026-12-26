@@ -14,7 +14,7 @@ public class Cargo : MonoBehaviour
 
     [Header("Current")]
     [Tooltip("Metres per second. The boat is about 150 m away.")]
-    [SerializeField] float driftSpeed = 0.75f;
+    [SerializeField] float currentSpeed = 3.3f;
     [Tooltip("Space left between the crate and the boat, in metres.")]
     [SerializeField] float berthGap = 0.35f;
     [Tooltip("How far behind the middle of the boat the crate comes alongside.")]
@@ -27,16 +27,19 @@ public class Cargo : MonoBehaviour
 
     const float BoatHalfWidth = 1.1f, BoatHalfLength = 3.1f, CrateHalfWidth = 0.68f;
     const float PieceRadius = 0.65f;
-    const float Drag = 0.5f;
+    const float Drag = 0.5f, FastDrag = 0.4f;       // the second for every metre per second
 
     Vector3[] shoved;           // speed that the boat has given each piece; the crate comes last
     float[] spin;
+    BoatMotion rowing;
     Vector3 velocity;
     float turnSpeed;
+    float nextBump;
     bool left;
 
     void Awake()
     {
+        rowing = boat.GetComponent<BoatMotion>();
         shoved = new Vector3[pieces.Length + 1];
         spin = new float[pieces.Length + 1];
     }
@@ -66,17 +69,17 @@ public class Cargo : MonoBehaviour
         float distance = way.magnitude;
 
         // Ease off on arrival, and swing round to lie parallel to the boat.
-        float speed = Mathf.Min(driftSpeed, distance * 0.2f);
-        velocity = Vector3.MoveTowards(velocity, way.normalized * speed, 0.15f * dt);
+        float speed = Mathf.Min(currentSpeed, distance * 0.4f);
+        velocity = Vector3.MoveTowards(velocity, way.normalized * speed, 1.5f * dt);
 
         float turn = 0f;
         if (distance < 30f)
         {
             float parallel = Mathf.DeltaAngle(crate.Course, boat.Course);
             if (Mathf.Abs(parallel) > 90f) parallel = Mathf.DeltaAngle(crate.Course, boat.Course + 180f);
-            turn = Mathf.Clamp(parallel * 0.12f, -3f, 3f);
+            turn = Mathf.Clamp(parallel * 0.4f, -5f, 5f);
         }
-        turnSpeed = Mathf.MoveTowards(turnSpeed, turn, 1.5f * dt);
+        turnSpeed = Mathf.MoveTowards(turnSpeed, turn, 4f * dt);
 
         crate.Place += velocity * dt;
         crate.Course += turnSpeed * dt;
@@ -95,7 +98,7 @@ public class Cargo : MonoBehaviour
     void Drift(Floater piece, int index, float pace, float dt)
     {
         MakeWay(piece, index, dt);
-        shoved[index] *= Mathf.Exp(-Drag * dt);
+        shoved[index] *= Mathf.Exp(-(Drag + FastDrag * shoved[index].magnitude) * dt);
         spin[index] *= Mathf.Exp(-Drag * dt);
         piece.Place += (velocity * pace + shoved[index]) * dt;
         piece.Course += spin[index] * dt;
@@ -114,15 +117,22 @@ public class Cargo : MonoBehaviour
         const float WaterMoves = 1.5f;
         if (close >= WaterMoves) return;
 
-        // Straight out of the oval that the boat takes up.
-        var way = new Vector3(local.x / (Wide * Wide), 0f, local.z / (Long * Long));
-        way = way.sqrMagnitude < 1e-6f ? heading * Vector3.right : heading * way.normalized;
-        shoved[index] += way * (0.9f * (WaterMoves - close) * dt);
+        // Out of the oval that the boat takes up, and to one side: the bow is sharp.
+        const float Sideways = 0.6f;
+        var way = new Vector3(local.x / Wide + (local.x < 0f ? -Sideways : Sideways), 0f, local.z / Long);
+        way = heading * way.normalized;
+        float speed = rowing.Velocity.magnitude;
+        shoved[index] += way * ((0.9f + speed) * (WaterMoves - close) * dt);
         if (close >= 1f) return;
 
-        piece.Place += way * Mathf.Min((1f - close) * Wide, 2f * dt);
-        float into = Vector3.Dot(shoved[index], way);
+        piece.Place += way * Mathf.Min((1f - close) * Wide, (2f + speed) * dt);
+        float into = Vector3.Dot(shoved[index] - rowing.Velocity, way);
         if (into < 0.4f) shoved[index] += way * (0.4f - into);
+        if (into < -0.15f && Time.time >= nextBump)
+        {
+            nextBump = Time.time + 0.8f;
+            RaftSound.PlayAt(piece.transform.position, 4f, "bump", Mathf.Clamp(-0.3f * into, 0.3f, 0.9f));
+        }
         spin[index] = Mathf.MoveTowards(spin[index], local.x > 0f ? 14f : -14f, 40f * dt);
     }
 }

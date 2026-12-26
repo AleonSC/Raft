@@ -30,6 +30,7 @@ public class Oars : Interactable
         public float effort;    // -1 to 1
         public float phase;     // degrees; the blade is in the water from 0 to 180
         public float ready;     // 0 = at rest, 1 = rowing
+        public bool inWater;    // as far as one has heard
 
         /// <summary>Push this oar gives the boat right now.</summary>
         public float Push => effort * Mathf.Max(0f, Mathf.Sin(phase * Mathf.Deg2Rad)) * ready;
@@ -53,6 +54,7 @@ public class Oars : Interactable
 
     public override void Use(PlayerInteraction player)
     {
+        RaftSound.Play("oar_knock", 0.5f, 2);
         if (rower == null)
         {
             rower = player;
@@ -88,6 +90,19 @@ public class Oars : Interactable
         boat.Pull(left.Push, right.Push);
         leftOar.localRotation = Pose(left, 180f, 1f);
         rightOar.localRotation = Pose(right, 0f, -1f);
+        Listen(ref left, leftOar);
+        Listen(ref right, rightOar);
+    }
+
+    /// <summary>The blade goes in with a gulp, and comes out as the oar knocks against its pegs.</summary>
+    static void Listen(ref Oar oar, Transform shape)
+    {
+        bool inWater = oar.ready > 0f && oar.phase > 0f && oar.phase < 180f;
+        if (inWater == oar.inWater) return;
+        oar.inWater = inWater;
+        const float Blade = 2.2f;       // how far out it is
+        if (inWater) RaftSound.PlayAt(shape.TransformPoint(Blade * Vector3.right), 3f, "oar_dip", 0.45f, 3);
+        else RaftSound.PlayAt(shape.position, 3f, "oar_knock", 0.3f, 2);
     }
 
     void Stroke(ref Oar oar, float wanted)

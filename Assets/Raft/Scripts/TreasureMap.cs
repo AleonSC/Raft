@@ -37,6 +37,8 @@ public class TreasureMap : Interactable
     {
         if (taken) return;
         taken = true;
+        RaftSound.Play("paper", 0.45f);
+        RaftSound.Hush(true);
         player.Busy = this;
         StartCoroutine(Show(player));
     }
@@ -71,6 +73,8 @@ public class TreasureMap : Interactable
         }
 
         // Look up, over the top edge of the map, as the haze clears.
+        RaftSound.Hush(false);
+        RaftSound.Play("reveal", 0.9f);
         float normalView = eyes.fieldOfView;
         for (float t = 0f; t < 1f; t += Time.deltaTime / lookUp)
         {

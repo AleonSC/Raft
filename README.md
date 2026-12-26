@@ -20,7 +20,7 @@ island: you are in the Watcher's field, with ten lamps to light and something th
 1. Install **Unity 6000.7.1f1** (Unity 6.7 LTS) in Unity Hub.
 2. **Add project from disk**, pick this folder and open it.
 3. The first open builds the scene by itself (`Assets/Scenes/Raft.unity`). Press **Play**.
-   If you built the scene when the game still began on a raft, Unity offers to rebuild it.
+   If your scene is from before the start on a crate, or from before there was sound by day, Unity offers to rebuild it.
 
 | | Keyboard / mouse | Gamepad |
 |---|---|---|
@@ -38,13 +38,14 @@ island: you are in the Watcher's field, with ten lamps to light and something th
 | Free the mouse (in the field: pause) | Esc (click to go on) | Start |
 | For testing: speed up time 2x, 4x, 8x, back to normal | F1 (not in release builds) | |
 
-The boat starts as a speck on the horizon and takes about three and a half minutes to reach.
+The boat starts as a speck on the horizon and takes about 50 seconds to reach.
 You cannot leave the crate before that. The current holds it beside the boat until you climb aboard.
 Fall overboard after that and you climb back into the boat.
 
 The map lies on the boat's rear bench. Taking it holds your gaze for about 13 seconds: you read it, then
-look up as the haze clears off the island. Only then can you take the oars. Rowing there takes
-a few minutes. The boat grounds on the beach and you can step ashore. The chest is half buried in the sand right by the landing.
+look up as the haze clears off the island. Only then can you take the oars. Rowing there takes a little under
+a minute. The boat grounds on the beach and you can step ashore. The chest is half buried in the sand right by
+the landing.
 
 Climbing through the shaft takes about 50 seconds. The daylight fades on the way down, and in the dark halfway
 the island is swapped for the field and the shaft and the player are turned upside down together, which cannot
@@ -57,6 +58,10 @@ same rules, map, creatures and sounds. Light all ten lamps and the door opens. T
 lamp: they click to each other and come closer in jumps. Hold the flashlight on one within 9 m to drive it off.
 Being caught costs a lamp. The field has no edge: walk 500 m in a straight line and you are back. It takes about
 eight minutes, and after the ending you wake up on the crate.
+
+By day everything sounds dull, as if through a wall, and a little wrong: the sea breathes like a sleeper, steps on
+wood are answered from underneath, something far away sounds now and then, and somebody mutters in the closed
+chest. The tone in the shaft sinks for ever without getting lower.
 
 ## Tweak
 
@@ -71,7 +76,8 @@ eight minutes, and after the ending you wake up on the crate.
 | Length of the map scene, zoom, haze | `Treasure Map` on `Old Boat > Hull > Map` |
 | Climbing speed, how long the shaft is | `Chute` on `Island > Chute` |
 | What is there by day, and what light falls down the hole | `Worlds` object |
-| Field of view in the field, how loud it is | `Watcher World` and `Watcher Sound` on `Watcher's Field` |
+| How loud it is by day, how often something far away sounds | `Sound Player` and `Raft Sound` on `Sounds` |
+| Field of view in the field, how loud it is | `Watcher World` and `Sound Player` on `Watcher's Field` |
 | Rules of the field: battery, Scours, lamps | Top of `Assets/Raft/Scripts/Watcher/WatcherGame.cs` |
 | Colours of the field | `Assets/Raft/Materials/Watcher *.mat` |
 | Lamps, darkness in the shaft | `Assets/Raft/Materials/Chute.mat` |
@@ -96,4 +102,14 @@ python Blender/build_chest.py   # chest and the sand around it
 python Blender/build_chute.py   # shaft and ladder
 python Blender/build_watcher.py # everything in the Watcher's field, and where it stands
 python Blender/unity_meta.py    # after adding a texture or model: import settings for Unity
+```
+
+## Sounds
+
+Those of the day are made by script as well (those of the field come from Escape The Watcher). To change one, edit
+its function and run the script again; it needs `numpy` and `ffmpeg`.
+
+```
+python Blender/make_sounds.py        # all of them
+python Blender/make_sounds.py steps  # one group
 ```

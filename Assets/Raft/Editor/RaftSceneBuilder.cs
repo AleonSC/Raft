@@ -27,8 +27,9 @@ static partial class RaftSceneBuilder
     const string ChestModel = Art + "Chest/Chest.fbx";
     const string ChuteModel = Art + "Chute/ChutePiece.fbx";
     const string CargoArt = Art + "Cargo/";
-    const string Newest = "Assets/Raft/Scripts/Cargo.cs"; // a scene without it is out of date
-    const string KeepSceneKey = "Raft.KeepSceneWithoutCargo";
+    // A scene without any one of these is out of date.
+    static readonly string[] Newest = { "Assets/Raft/Scripts/Cargo.cs", "Assets/Raft/Scripts/RaftSound.cs" };
+    const string KeepSceneKey = "Raft.KeepSceneWithoutCargoOrSound";
 
     static readonly Vector3 BoatSpot = new Vector3(-32f, 0f, 150f);     // the player starts at the origin
     const float BoatCourse = 25f, IslandBearing = 110f, IslandDistance = 300f;
@@ -46,15 +47,17 @@ static partial class RaftSceneBuilder
         if (!File.Exists(ScenePath))
             Build();
         else if (!Application.isBatchMode && EditorUserSettings.GetConfigValue(KeepSceneKey) != "yes" &&
-                 Array.IndexOf(AssetDatabase.GetDependencies(ScenePath), Newest) < 0)
+                 OutOfDate(AssetDatabase.GetDependencies(ScenePath)))
             OfferUpdate();
     }
+
+    static bool OutOfDate(string[] used) => Array.Exists(Newest, script => Array.IndexOf(used, script) < 0);
 
     static void OfferUpdate()
     {
         if (EditorUtility.DisplayDialog("Raft: new content",
-                "Your scene still has the wooden raft. The game now starts on a crate adrift among the cargo, " +
-                "and does not work with that scene.\n\n" +
+                "Your scene is from before the game started on a crate adrift among the cargo, or from before there " +
+                "was sound by day. The game does not work with a scene that still has the wooden raft.\n\n" +
                 "Rebuild it now? This replaces " + ScenePath + ", including any changes you made to it.",
                 "Rebuild", "Keep my scene"))
             Build();
@@ -106,6 +109,7 @@ static partial class RaftSceneBuilder
         CreateMap(boat, eyes, island);
         CreateField(worlds, ocean, sun, new[] { island.gameObject, cargo, boat.gameObject }, eyes,
             island.GetComponentInChildren<Chute>(true));
+        CreateSounds(eyes, crate, boat);
         SetField(ocean, "sun", sun);
         SetField(ocean, "viewer", player);
         CreatePostProcessing();
@@ -537,6 +541,15 @@ static partial class RaftSceneBuilder
         SetField(controller, "boat", boat);
         SetField(player.AddComponent<PlayerInteraction>(), "view", view.transform);
         return player.transform;
+    }
+
+    static void CreateSounds(Camera eyes, Floater crate, Floater boat)
+    {
+        var sound = new GameObject("Sounds").AddComponent<RaftSound>();      // brings its player with it
+        SetField(sound.GetComponent<SoundPlayer>(), "clips", LoadSounds(Art + "Sounds"));
+        SetField(sound, "ears", eyes.transform);
+        SetField(sound, "crate", crate.transform);
+        SetField(sound, "boat", boat.transform);
     }
 
     // ---------------------------------------------------------------- helpers
